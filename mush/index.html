@@ -141,6 +141,7 @@
   </div>
 </div>
 <script src="config.js"></script>
+<script src="economy.js"></script>
 <script src="orders.js"></script>
 <script src="three.min.js"></script>
 <script>
@@ -419,7 +420,7 @@ const keys = {};
 
 function biomeAt(m) {
   const cycle = MushOrders.cycleMile(m);
-  if (cycle >= 320) return { name: "Village", fog: 0x243044, amb: 0.55, sun: 0.4, amber: 2.2, trees: 0.2, drain: 0.03 };
+  if (MushOrders.inVillage(m)) return { name: "Village", fog: 0x243044, amb: 0.55, sun: 0.4, amber: 2.2, trees: 0.2, drain: 0.03 };
   if (cycle >= 235) return { name: "Night Lamp", fog: 0x101820, amb: 0.35, sun: 0.22, amber: 1.4, trees: 0.35, drain: 0.055 };
   if (cycle >= 160) return { name: "Blowout Ridge", fog: 0xe7eef2, amb: 0.95, sun: 0.7, amber: 0.2, trees: 0.05, drain: 0.09 };
   if (cycle >= 95) return { name: "Spruce Cut", fog: 0x9aada8, amb: 0.7, sun: 0.85, amber: 0.15, trees: 1, drain: 0.048 };

@@ -1,5 +1,6 @@
 (function (root) {
   var LOOP = 320;
+  var ECON = root.MushEconomy;
   var CAMPS = [
     { name: "Yard", mile: 0 },
     { name: "River Ice", mile: 40 },
@@ -173,6 +174,17 @@
     return mod === 0 ? LOOP : mod;
   }
 
+  // Village light holds from the Village camp through VILLAGE_BAND miles past it,
+  // on every loop. cycleMile wraps to 0..40 right after 320, so the band is read
+  // from the raw mile.
+  function inVillage(mile) {
+    var m = Number(mile) || 0;
+    if (m <= 0) return false;
+    var mod = m % LOOP;
+    if (mod === 0) return true;
+    return m > LOOP && mod < ECON.VILLAGE_BAND;
+  }
+
   function nextDeliverMile(state, fromMile) {
     var camp = activeDef(state).deliverCamp;
     var from = Number(fromMile) || 0;
@@ -306,6 +318,7 @@
     campNameAt: campNameAt,
     campsCrossed: campsCrossed,
     cycleMile: cycleMile,
+    inVillage: inVillage,
     nextDeliverMile: nextDeliverMile,
     deliverDistance: deliverDistance,
     onCamp: onCamp,

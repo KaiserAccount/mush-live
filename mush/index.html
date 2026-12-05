@@ -134,6 +134,7 @@
     <h1>MU<span>SH</span></h1>
     <p id="over-copy">The line sat. Pin holds.</p>
     <div class="row">
+      <button id="callback">Call the dog back</button>
       <button id="again" class="primary">Mush from pin</button>
       <button id="hitch">Hitch next dog</button>
     </div>
@@ -599,7 +600,7 @@ async function pullRemote() {
       const rows = await supa("mush_run_state?device_id=eq." + encodeURIComponent(id) + "&select=*");
       const remote = rows && rows[0];
       if (remote && !playerMoved()) {
-        run = MushOrders.mergeRemote(run, remote);
+        run = MushOrders.onPinRestart(MushOrders.mergeRemote(run, remote));
         pin = run.pin;
         dogsUnlocked = run.dogs;
         mile = pin;
@@ -618,28 +619,72 @@ async function pullRemote() {
   queueEvent({ name: "boot", payload: { camp: MushOrders.campNameAt(pin), order: run.activeOrder } }, pin);
   queueState();
 }
+let failMile = 0;
+let pendingFail = null;
 function fail(reason) {
   if (!alive) return;
   alive = false;
   pin = lastPlantedMile;
+  failMile = mile;
   const campName = MushOrders.campNameAt(pin);
   run.pin = pin;
   run.dogs = dogsUnlocked;
-  const result = MushOrders.onFail(run, campName, mile);
-  run = result.state;
-  run.pin = pin;
-  run.dogs = dogsUnlocked;
-  if (result.delivery) queueDelivery(result.delivery, mile);
-  result.events.forEach((ev) => queueEvent(ev, mile));
+  const left = MushOrders.continuesLeft(run);
+  // The miss is written once the run is really over. While a call-back is on
+  // offer the order is still alive, so nothing is recorded yet.
+  pendingFail = { campName: campName, mile: mile };
+  if (left <= 0) commitFail();
   persist();
-  document.getElementById("over-copy").textContent = reason + " Pin holds at " + campName + ". A few runs to the village.";
+  const cb = document.getElementById("callback");
+  cb.style.display = left > 0 ? "" : "none";
+  cb.textContent = "Call the dog back · " + left + " left";
+  document.getElementById("over-copy").textContent = reason + " Pin holds at " + campName + "." +
+    (left > 0 ? " Call the dog back, or mush from the pin." : " The pin is the way on.");
   document.getElementById("overlay").classList.add("show");
   renderMap();
 }
-function resetRun() {
+function commitFail() {
+  if (!pendingFail) return;
+  const f = pendingFail;
+  pendingFail = null;
+  const result = MushOrders.onFail(run, f.campName, f.mile);
+  run = result.state;
+  run.pin = pin;
+  run.dogs = dogsUnlocked;
+  if (result.delivery) queueDelivery(result.delivery, f.mile);
+  result.events.forEach((ev) => queueEvent(ev, f.mile));
+  persist();
+}
+function callBack() {
+  if (alive || MushOrders.continuesLeft(run) <= 0) return false;
+  pendingFail = null;
   const cont = MushOrders.onContinue(run, MushOrders.campNameAt(pin));
   run = cont.state;
-  cont.events.forEach((ev) => queueEvent(ev, pin));
+  run.pin = pin;
+  run.dogs = dogsUnlocked;
+  cont.events.forEach((ev) => queueEvent(ev, failMile));
+  mile = failMile;
+  heat = MushEconomy.CONTINUE_HEAT;
+  jumping = 0;
+  sliding = 0;
+  alive = true;
+  spawnIn = MushEconomy.CONTINUE_GRACE;
+  dogObjs.forEach((d, i) => {
+    d.sat = false;
+    d.hunger = MushEconomy.CONTINUE_HUNGER;
+    d.basket = 0;
+    d.mesh.visible = i < dogsUnlocked;
+  });
+  obstacles.forEach((o) => { o.live = false; o.mesh.visible = false; });
+  document.getElementById("overlay").classList.remove("show");
+  persist();
+  toast("The dog is back in the line.");
+  renderDogs();
+  return true;
+}
+function resetRun() {
+  commitFail();
+  run = MushOrders.onPinRestart(run);
   mile = pin;
   lastPlantedMile = pin;
   heat = 0.8;
@@ -740,6 +785,8 @@ document.getElementById("slide").onclick = () => { steered = true; sliding = 0.4
 document.getElementById("biscuit").onclick = throwBiscuit;
 document.getElementById("again").onclick = resetRun;
 document.getElementById("hitch").onclick = hitch;
+document.getElementById("callback").onclick = callBack;
+addEventListener("pagehide", commitFail);
 
 let touchX = 0, touchY = 0;
 renderer.domElement.addEventListener("touchstart", (e) => {
@@ -900,7 +947,7 @@ addEventListener("resize", () => {
 
 dogObjs.forEach((d, i) => { d.mesh.visible = i < dogsUnlocked; });
 const boot = MushOrders.boot(run);
-run = boot.state;
+run = MushOrders.onPinRestart(boot.state);
 paintOrder();
 save(run);
 renderDogs();

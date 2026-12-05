@@ -101,7 +101,7 @@
     var best = Number(raw.bestMile);
     s.bestMile = isFinite(best) ? Math.max(s.pin, best) : s.pin;
     var cont = Number(raw.continuesUsed);
-    s.continuesUsed = Math.max(0, Math.min(2, isFinite(cont) ? cont : 0));
+    s.continuesUsed = Math.max(0, Math.min(ECON.CONTINUE_CAP, isFinite(cont) ? cont : 0));
     var delivered = Number(raw.ordersDelivered);
     s.ordersDelivered = isFinite(delivered) && delivered > 0 ? Math.floor(delivered) : 0;
     var misses = Number(raw.misses);
@@ -247,12 +247,24 @@
 
   function onContinue(state, campName) {
     var s = normalize(state);
-    if (s.continuesUsed < 2) s.continuesUsed += 1;
+    if (s.continuesUsed < ECON.CONTINUE_CAP) s.continuesUsed += 1;
     return {
       state: s,
-      capped: s.continuesUsed >= 2,
+      capped: s.continuesUsed >= ECON.CONTINUE_CAP,
       events: [event("continue", campName, s.activeOrder)]
     };
+  }
+
+  // Call-backs left in this run. A run starts at the pin, so a pin restart or a
+  // fresh boot resets the counter.
+  function continuesLeft(state) {
+    return Math.max(0, ECON.CONTINUE_CAP - normalize(state).continuesUsed);
+  }
+
+  function onPinRestart(state) {
+    var s = normalize(state);
+    s.continuesUsed = 0;
+    return s;
   }
 
   function onSit(state, campName) {
@@ -324,6 +336,8 @@
     onCamp: onCamp,
     onFail: onFail,
     onContinue: onContinue,
+    continuesLeft: continuesLeft,
+    onPinRestart: onPinRestart,
     onSit: onSit,
     weights: weights,
     mergeRemote: mergeRemote,

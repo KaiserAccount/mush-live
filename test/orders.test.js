@@ -115,6 +115,13 @@ assert(M.continuesLeft(cb) === 0, "none left after second call-back");
 assert(M.onPinRestart(cb).continuesUsed === 0, "pin restart resets the counter");
 assert(M.continuesLeft(M.onPinRestart(cb)) === 2, "two call-backs again on the new run");
 
+// Gate 7: camps open 4, then 6, then 8; slot jobs cover the whole line.
+const ECON = sandbox.MushEconomy;
+assert(ECON.CAMP_DOGS.slice(0, 4).join() === "2,4,6,8", "camps open 2,4,6,8");
+assert(Math.max.apply(null, ECON.CAMP_DOGS) === 8, "eight is the cap");
+assert(ECON.SLOT_JOBS.length === 8, "eight hitch slots");
+assert(ECON.LOOKBACK_SECONDS > 0 && ECON.LOOKBACK_SECONDS < ECON.LOOKBACK_EVERY, "look-back window fits its period");
+
 if (failed) {
   console.error(failed + " failed");
   process.exit(1);

@@ -105,6 +105,16 @@ assert(M.inVillage(319.9) === false, "not village before 320");
 assert(M.inVillage(5) === false, "yard leg is not village");
 assert(M.inVillage(640 + 3) === true, "village band on loop 2");
 
+// Gate 10: call-back cap is 2 per run; a pin restart resets it.
+let cb = M.fresh();
+assert(M.continuesLeft(cb) === 2, "two call-backs at run start");
+cb = M.onContinue(cb, "River Ice").state;
+assert(M.continuesLeft(cb) === 1, "one left after first call-back");
+cb = M.onContinue(cb, "River Ice").state;
+assert(M.continuesLeft(cb) === 0, "none left after second call-back");
+assert(M.onPinRestart(cb).continuesUsed === 0, "pin restart resets the counter");
+assert(M.continuesLeft(M.onPinRestart(cb)) === 2, "two call-backs again on the new run");
+
 if (failed) {
   console.error(failed + " failed");
   process.exit(1);

@@ -194,6 +194,8 @@ async function setupLamps() {
 }
 
 const MushModels = {
+  // True once dog i wears the GLB husky (its primitive body is hidden).
+  dogRigged(i) { return !!dogRigs[i]; },
   // Returns a fresh model for a log or branch, or null to keep the primitive
   // (always null for the ice gap).
   obstacle(kind) {
@@ -270,6 +272,10 @@ if (G) {
   hookObstacles();
   hookFrame();
   Promise.all([setupDogs(), setupSled(), setupMusher(), setupTrees(), setupObstacles(), setupLamps()])
-    .then(() => console.log("[mush] models ready"))
+    .then(() => {
+      console.log("[mush] models ready");
+      // Re-seat the Red coat stub on the GLB husky (index.html owns the coat).
+      if (typeof window.paintCoats === "function") window.paintCoats();
+    })
     .catch((err) => console.warn("[mush] model layer error, primitives stay:", err));
 }

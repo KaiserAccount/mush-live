@@ -101,6 +101,11 @@
   .card p { margin: 0 0 12px; line-height: 1.45; color: #e6dfd4; }
   .row { display: flex; gap: 8px; flex-wrap: wrap; }
   .hint { opacity: .7; font-size: 12px; margin-top: 10px; }
+  .stubs { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+  .stubs h2 { margin: 0 0 8px; font-size: 11px; letter-spacing: .14em; font-weight: 600; opacity: .75; }
+  .stubs .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .stubs button { padding: 9px 8px; font-size: 10px; text-align: left; }
+  .stubs button b { color: var(--amber); }
 </style>
 </head>
 <body>
@@ -136,6 +141,10 @@
     <div class="row">
       <button id="callback">Call the dog back</button>
       <button id="again" class="primary">Mush from pin</button>
+    </div>
+    <div class="stubs">
+      <h2>STUB shelf · never charged</h2>
+      <div class="grid" id="stubs"></div>
     </div>
     <div class="hint">Arrows or swipe. Up jumps the wave. Down slides. Space throws a biscuit. Dogs sit. They do not die.</div>
   </div>
@@ -620,6 +629,94 @@ async function pullRemote() {
 }
 let failMile = 0;
 let pendingFail = null;
+// ---- Gate 9: six STUB buttons. Mechanical effect only. Never charged. ----
+// No price, no card form, no network call lives here. The only side effects are
+// local game state, localStorage, and one queued 'stub' event (sku in payload).
+const STUB_KEY = "mush-stubs-v1";
+const STUBS = [
+  { id: "biscuit-pouch", label: "Biscuit pouch" },
+  { id: "red-coat", label: "Red coat" },
+  { id: "second-stove", label: "Second stove" },
+  { id: "trail-pass", label: "Trail pass" },
+  { id: "call-back", label: "Call the dog back" },
+  { id: "next-camp", label: "Next camp" }
+];
+let stubState = (() => {
+  try { return Object.assign({ coat: false, stove: false, passUntil: 0 }, JSON.parse(localStorage.getItem(STUB_KEY))); }
+  catch (e) { return { coat: false, stove: false, passUntil: 0 }; }
+})();
+let pouchLeft = 0;
+const saveStubs = () => localStorage.setItem(STUB_KEY, JSON.stringify(stubState));
+const passLive = () => stubState.passUntil > Date.now();
+function drainMult() {
+  return (stubState.coat || passLive() ? MushEconomy.COAT_DRAIN_MULT : 1) * (stubState.stove ? MushEconomy.STOVE_DRAIN_MULT : 1);
+}
+function hungerMult() { return passLive() ? MushEconomy.PASS_HUNGER_MULT : 1; }
+const coatMeshes = dogObjs.map((d, i) => {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.06, 0.3), new THREE.MeshStandardMaterial({ color: 0xc23b2e, roughness: 0.45 }));
+  m.visible = false;
+  d.mesh.add(m);
+  return m;
+});
+function paintCoats() {
+  const on = stubState.coat || passLive();
+  coatMeshes.forEach((m, i) => {
+    const glb = window.MushModels && window.MushModels.dogRigged && window.MushModels.dogRigged(i);
+    if (glb) { m.rotation.y = Math.PI / 2; m.position.set(0, 0.5, 0.02); }
+    else { m.rotation.y = 0; m.position.set(0.02, 0.52, 0); }
+    m.visible = on;
+  });
+}
+function stubEvent(id) {
+  queueEvent({ name: "stub", payload: { camp: MushOrders.campNameAt(pin), order: "", sku: id } }, mile);
+}
+function nextCampAhead() {
+  return MushOrders.campsCrossed(pin, pin + MushOrders.LOOP)[0] || null;
+}
+function useStub(id) {
+  if (id === "biscuit-pouch") {
+    dogObjs.forEach((d, i) => { if (i < dogsUnlocked) d.hunger = Math.min(d.hunger, MushEconomy.POUCH_HUNGER); });
+    pouchLeft = MushEconomy.POUCH_MILES;
+    toast("Biscuit pouch · STUB. The line is fed for " + MushEconomy.POUCH_MILES + " miles.");
+  } else if (id === "red-coat") {
+    stubState.coat = true;
+    toast("Red coat · STUB. The line runs warmer.");
+  } else if (id === "second-stove") {
+    stubState.stove = true;
+    toast("Second stove · STUB. The yard stays warmer.");
+  } else if (id === "trail-pass") {
+    stubState.passUntil = Date.now() + MushEconomy.PASS_DAYS * 86400000;
+    toast("Trail pass · STUB. A week of coat and slow ears.");
+  } else if (id === "call-back") {
+    if (!callBack()) { toast("Call the dog back · STUB. Call-backs are used. The pin is the way on."); return; }
+  } else if (id === "next-camp") {
+    const camp = nextCampAhead();
+    if (!camp) return;
+    if (camp.name === MushOrders.activeDef(run).deliverCamp) { toast("Next camp · STUB. That camp is the delivery. Reach it on the trail."); return; }
+    commitFail();
+    mile = camp.mile;
+    failMile = camp.mile;
+    plantCamp(camp);
+    document.getElementById("callback").style.display = "none";
+    document.getElementById("over-copy").textContent = "Camp planted early. Pin holds at " + camp.name + ".";
+    toast("Next camp · STUB. " + camp.name + " is planted.");
+    renderMap();
+  }
+  saveStubs();
+  paintCoats();
+  stubEvent(id);
+}
+{
+  const box = document.getElementById("stubs");
+  STUBS.forEach((s) => {
+    const btn = document.createElement("button");
+    btn.id = "stub-" + s.id;
+    btn.innerHTML = s.label + " · <b>STUB</b>";
+    btn.onclick = () => useStub(s.id);
+    box.appendChild(btn);
+  });
+}
+
 function fail(reason) {
   if (!alive) return;
   alive = false;
@@ -655,7 +752,7 @@ function commitFail() {
   persist();
 }
 function callBack() {
-  if (alive || MushOrders.continuesLeft(run) <= 0) return false;
+  if (alive || !pendingFail || MushOrders.continuesLeft(run) <= 0) return false;
   pendingFail = null;
   const cont = MushOrders.onContinue(run, MushOrders.campNameAt(pin));
   run = cont.state;
@@ -704,6 +801,20 @@ function resetRun() {
   persist();
   toast("Mush. Feed the ears. Hold the line.");
   renderDogs();
+}
+function plantCamp(camp) {
+  lastPlantedMile = camp.mile;
+  const planted = MushOrders.onCamp(run, camp);
+  run = planted.state;
+  pin = run.pin;
+  planted.texts.forEach(toast);
+  planted.events.forEach((ev) => queueEvent(ev, camp.mile));
+  if (planted.delivered) queueDelivery(planted.delivered, camp.mile);
+  paintOrder();
+  const slot = campIndex(MushOrders.cycleMile(camp.mile));
+  const want = MushEconomy.CAMP_DOGS[Math.min(slot, MushEconomy.CAMP_DOGS.length - 1)];
+  while (dogsUnlocked < want) hitch();
+  persist();
 }
 function throwBiscuit() {
   if (!alive) return;
@@ -811,8 +922,10 @@ function tick(now) {
   if (alive) {
     speed = Math.min(26, speed + dt * 0.35);
     const pull = dogObjs.filter((d, i) => i < dogsUnlocked && !d.sat).length / Math.max(2, dogsUnlocked);
+    const mile0 = mile;
     mile += dt * speed * 0.08 * (0.55 + pull);
-    heat -= dt * b.drain * (1 + speed / 40);
+    pouchLeft = Math.max(0, pouchLeft - (mile - mile0));
+    heat -= dt * b.drain * (1 + speed / 40) * drainMult();
     const weights = MushOrders.weights(run);
     wind = b.name === "Blowout Ridge" ? Math.sin(now / 400) * weights.wind : 0;
     if (wind > weights.gust && Math.random() < dt * 0.8) lane = Math.max(-1, Math.min(1, lane + (Math.random() < 0.5 ? -1 : 1)));
@@ -823,7 +936,7 @@ function tick(now) {
     }
     dogObjs.forEach((d, i) => {
       if (i >= dogsUnlocked || d.sat) return;
-      d.hunger = Math.min(1, d.hunger + dt * 0.07);
+      if (pouchLeft <= 0) d.hunger = Math.min(1, d.hunger + dt * 0.07 * hungerMult());
       if (d.hunger > 0.9) heat -= dt * 0.04;
     });
     if (heat <= 0) {
@@ -839,20 +952,7 @@ function tick(now) {
         if (dogObjs.slice(0, dogsUnlocked).every((d) => d.sat)) fail("The line sat.");
       }
     }
-    MushOrders.campsCrossed(lastPlantedMile, mile).forEach((camp) => {
-      lastPlantedMile = camp.mile;
-      const planted = MushOrders.onCamp(run, camp);
-      run = planted.state;
-      pin = run.pin;
-      planted.texts.forEach(toast);
-      planted.events.forEach((ev) => queueEvent(ev, camp.mile));
-      if (planted.delivered) queueDelivery(planted.delivered, camp.mile);
-      paintOrder();
-      const slot = campIndex(MushOrders.cycleMile(camp.mile));
-      const want = MushEconomy.CAMP_DOGS[Math.min(slot, MushEconomy.CAMP_DOGS.length - 1)];
-      while (dogsUnlocked < want) hitch();
-      persist();
-    });
+    MushOrders.campsCrossed(lastPlantedMile, mile).forEach(plantCamp);
     const dist = MushOrders.deliverDistance(run, mile);
     sign.visible = dist !== null && dist < 7 && dist > 0.2;
     if (sign.visible) sign.position.set(2.35, 0, -Math.min(16, Math.max(2.2, dist)));
@@ -964,6 +1064,7 @@ save(run);
 renderDogs();
 renderMap();
 applyBiome();
+paintCoats();
 boot.texts.forEach(toast);
 toast("Red is already pulling. Feed the ears.");
 deviceId();

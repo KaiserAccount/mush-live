@@ -24,7 +24,18 @@
     LOOKBACK_SECONDS: 0.6,   // one head turn, out and back
     LOOKBACK_EVERY: 5,       // seconds between look-backs for a wrong-slot dog
     LOOKBACK_HEAD_YAW: 1.2,  // radians the head bone turns at the peak (GLB husky)
-    LOOKBACK_BODY_YAW: 0.45  // radians the whole dog twists at the peak (all meshes)
+    LOOKBACK_BODY_YAW: 0.45, // radians the whole dog twists at the peak (all meshes)
+
+    // Gate 9. Six STUB buttons. Each does its mechanical effect and nothing
+    // else: no price, no card, no network call. Constitution section 6.
+    POUCH_MILES: 20,         // 1 Biscuit pouch: no hunger rise for this many miles
+    POUCH_HUNGER: 0.05,      //   and the line is fed to this hunger now
+    COAT_DRAIN_MULT: 0.92,   // 2 Red coat: heat drain multiplier, kept (cosmetic coat too)
+    STOVE_DRAIN_MULT: 0.9,   // 3 Second stove: heat drain multiplier, kept
+    PASS_DAYS: 7,            // 4 Trail pass: this week's coat plus slower hunger
+    PASS_HUNGER_MULT: 0.7    //   hunger rise multiplier while the pass is live
+    // 5 Call the dog back uses CONTINUE_CAP: a stub never lifts the cap.
+    // 6 Next camp plants the next camp ahead of the pin, never the delivery camp.
   };
   root.MushEconomy = E;
   if (typeof module !== "undefined" && module.exports) module.exports = E;

@@ -118,6 +118,8 @@ async function setupDogs() {
     dog.mesh.add(wrap);
     const rig = actionsFor(raw, gltf.animations);
     rig.phase = Math.random() * 2;
+    rig.head = raw.getObjectByName("Head");
+    rig.neck = raw.getObjectByName("Neck3");
     dogRigs[i] = rig;
     play(rig, "Gallop", 0);
     if (rig.actions.Gallop) rig.actions.Gallop.time = rig.phase;
@@ -216,6 +218,16 @@ const MushModels = {
       if (lamp.position.z > 8) lamp.position.z -= 45;
     });
     mixers.forEach((m) => m.update(dt));
+    // Wrong-slot look-back: index.html sets dog.look (0..1) each frame. The
+    // head and neck bones turn after the mixer has posed the clip.
+    const yaw = (window.MushEconomy && window.MushEconomy.LOOKBACK_HEAD_YAW) || 0;
+    G.dogObjs.forEach((dog, i) => {
+      const rig = dogRigs[i];
+      if (!rig || !rig.head || !(dog.look > 0)) return;
+      const side = i % 2 === 0 ? -1 : 1;
+      rig.head.rotation.y += side * dog.look * yaw;
+      if (rig.neck) rig.neck.rotation.y += side * dog.look * yaw * 0.4;
+    });
   }
 };
 

@@ -136,7 +136,6 @@
     <div class="row">
       <button id="callback">Call the dog back</button>
       <button id="again" class="primary">Mush from pin</button>
-      <button id="hitch">Hitch next dog</button>
     </div>
     <div class="hint">Arrows or swipe. Up jumps the wave. Down slides. Space throws a biscuit. Dogs sit. They do not die.</div>
   </div>
@@ -282,7 +281,7 @@ const dogObjs = ROSTER.map((spec, i) => {
   const mesh = makeDog(spec);
   mesh.position.set(i % 2 === 0 ? -0.28 : 0.28, 0, -2.4 - i * 1.35);
   scene.add(mesh);
-  return { spec, mesh, hunger: 0.2 + i * 0.05, sat: false, jumpT: -1, basket: 0 };
+  return { spec, mesh, hunger: 0.2 + i * 0.05, sat: false, jumpT: -1, basket: 0, look: 0, lookClock: 0 };
 });
 
 const sled = new THREE.Group();
@@ -719,10 +718,15 @@ function throwBiscuit() {
   toast(air ? hungry.d.spec.name + " leapt and caught it" : hungry.d.spec.name + " caught it");
   renderDogs();
 }
+function wrongSlot(i) {
+  return MushEconomy.SLOT_JOBS[i] !== ROSTER[i].job;
+}
+// Only a camp plant calls this. There is no button that hitches a dog.
 function hitch() {
   if (dogsUnlocked >= 8) { toast("Line is full"); return; }
   dogsUnlocked += 1;
   const spec = ROSTER[dogsUnlocked - 1];
+  dogObjs[dogsUnlocked - 1].lookClock = 0;
   persist();
   dogObjs[dogsUnlocked - 1].mesh.visible = true;
   toast(spec.name + " hitched · " + spec.job);
@@ -784,7 +788,6 @@ document.getElementById("jump").onclick = () => { steered = true; if (jumping <=
 document.getElementById("slide").onclick = () => { steered = true; sliding = 0.45; };
 document.getElementById("biscuit").onclick = throwBiscuit;
 document.getElementById("again").onclick = resetRun;
-document.getElementById("hitch").onclick = hitch;
 document.getElementById("callback").onclick = callBack;
 addEventListener("pagehide", commitFail);
 
@@ -846,7 +849,7 @@ function tick(now) {
       if (planted.delivered) queueDelivery(planted.delivered, camp.mile);
       paintOrder();
       const slot = campIndex(MushOrders.cycleMile(camp.mile));
-      const want = Math.min(8, 2 + slot * 2);
+      const want = MushEconomy.CAMP_DOGS[Math.min(slot, MushEconomy.CAMP_DOGS.length - 1)];
       while (dogsUnlocked < want) hitch();
       persist();
     });
@@ -895,6 +898,14 @@ function tick(now) {
     }
     const ears = mesh.userData.ears;
     if (ears) ears.rotation.x = d.hunger > 0.72 ? 0.7 : 0;
+    // Wrong-slot dog looks back at the sled (one smooth turn out and back).
+    d.look = 0;
+    if (wrongSlot(i) && alive) {
+      d.lookClock += dt;
+      const ph = d.lookClock % MushEconomy.LOOKBACK_EVERY;
+      if (ph < MushEconomy.LOOKBACK_SECONDS) d.look = Math.sin(ph / MushEconomy.LOOKBACK_SECONDS * Math.PI);
+    }
+    mesh.rotation.y = (i % 2 === 0 ? -1 : 1) * d.look * MushEconomy.LOOKBACK_BODY_YAW;
   });
 
   obstacles.forEach((o) => {

@@ -229,6 +229,14 @@ scene.add(new THREE.HemisphereLight(0xdfe7ee, 0x6d5a48, 0.85));
 const sun = new THREE.DirectionalLight(0xfff1d6, 1.15);
 sun.position.set(-6, 10, 4);
 sun.castShadow = true;
+// Cover the whole team and the near trail, not the default 10-unit box.
+sun.shadow.mapSize.set(1024, 1024);
+sun.shadow.camera.left = -12;
+sun.shadow.camera.right = 12;
+sun.shadow.camera.top = 12;
+sun.shadow.camera.bottom = -12;
+sun.shadow.camera.far = 40;
+sun.shadow.bias = -0.0005;
 scene.add(sun);
 const amber = new THREE.PointLight(0xe39a3c, 0, 8);
 amber.position.set(0, 1.2, 1);
@@ -470,27 +478,36 @@ function renderDogs() {
     box.appendChild(d);
   });
 }
+let mapPinKey = null;
+let mapPinEl = null;
 function renderMap() {
   const map = document.getElementById("map");
   const max = CAMPS[CAMPS.length - 1].mile;
-  map.innerHTML = '<div class="rail"></div>';
-  CAMPS.forEach((c) => {
-    const el = document.createElement("div");
-    el.className = "camp" + (pin + 0.1 >= c.mile ? " on" : "");
-    el.style.left = (c.mile / max * 100) + "%";
-    el.innerHTML = "<span>" + c.name + "</span>";
-    map.appendChild(el);
-  });
-  const pinEl = document.createElement("div");
-  pinEl.className = "pin";
-  pinEl.style.left = (Math.min(MushOrders.cycleMile(mile), max) / max * 100) + "%";
-  map.appendChild(pinEl);
+  if (mapPinKey !== pin || !mapPinEl) {
+    mapPinKey = pin;
+    map.innerHTML = '<div class="rail"></div>';
+    CAMPS.forEach((c) => {
+      const el = document.createElement("div");
+      el.className = "camp" + (pin + 0.1 >= c.mile ? " on" : "");
+      el.style.left = (c.mile / max * 100) + "%";
+      el.innerHTML = "<span>" + c.name + "</span>";
+      map.appendChild(el);
+    });
+    mapPinEl = document.createElement("div");
+    mapPinEl.className = "pin";
+    map.appendChild(mapPinEl);
+  }
+  mapPinEl.style.left = (Math.min(MushOrders.cycleMile(mile), max) / max * 100) + "%";
 }
+let shownBiome = "";
+scene.background = new THREE.Color(0xc5d4dc);
 function applyBiome() {
   const b = biomeAt(mile);
+  if (b.name === shownBiome) return b;
+  shownBiome = b.name;
   document.getElementById("biome").textContent = b.name;
   scene.fog.color.setHex(b.fog);
-  scene.background = new THREE.Color(b.fog);
+  scene.background.setHex(b.fog);
   sun.intensity = b.sun;
   amber.intensity = b.amber;
   trees.forEach((t) => { t.visible = b.trees > 0.2; });
@@ -843,29 +860,19 @@ function hitch() {
   toast(spec.name + " hitched · " + spec.job);
   renderDogs();
 }
+// One geometry and one material per obstacle kind, shared by every slot, so a
+// long run never piles up GPU buffers (each spawn used to build new ones).
+const OBSTACLE_PARTS = {
+  log: { geo: new THREE.CylinderGeometry(0.22, 0.22, 1.5, 8), mat: new THREE.MeshStandardMaterial({ color: 0x6a4a32 }), rz: Math.PI / 2, y: 0.28 },
+  branch: { geo: new THREE.BoxGeometry(1.6, 0.12, 0.2), mat: new THREE.MeshStandardMaterial({ color: 0x3d4f3a }), rz: 0, y: 1.05 },
+  gap: { geo: new THREE.BoxGeometry(1.5, 0.08, 1.1), mat: new THREE.MeshStandardMaterial({ color: 0x7f9eae, roughness: 0.3 }), rz: 0, y: 0.06 }
+};
 function fillObstacle(slot, kind) {
   while (slot.mesh.children.length) slot.mesh.remove(slot.mesh.children[0]);
-  let m;
-  if (kind === "log") {
-    m = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.22, 0.22, 1.5, 8),
-      new THREE.MeshStandardMaterial({ color: 0x6a4a32 })
-    );
-    m.rotation.z = Math.PI / 2;
-    m.position.y = 0.28;
-  } else if (kind === "branch") {
-    m = new THREE.Mesh(
-      new THREE.BoxGeometry(1.6, 0.12, 0.2),
-      new THREE.MeshStandardMaterial({ color: 0x3d4f3a })
-    );
-    m.position.y = 1.05;
-  } else {
-    m = new THREE.Mesh(
-      new THREE.BoxGeometry(1.5, 0.08, 1.1),
-      new THREE.MeshStandardMaterial({ color: 0x7f9eae, roughness: 0.3 })
-    );
-    m.position.y = 0.06;
-  }
+  const part = OBSTACLE_PARTS[kind] || OBSTACLE_PARTS.gap;
+  const m = new THREE.Mesh(part.geo, part.mat);
+  m.rotation.z = part.rz;
+  m.position.y = part.y;
   m.castShadow = true;
   slot.mesh.add(m);
   slot.kind = kind;
@@ -881,16 +888,24 @@ function spawn() {
   slot.mesh.position.set(slot.lane, 0, -42);
   slot.mesh.visible = true;
   slot.live = true;
+  slot.judged = false;
 }
 
 addEventListener("keydown", (e) => {
-  keys[e.key.toLowerCase()] = true;
-  if (["arrowleft", "arrowright", "arrowup", "arrowdown", "a", "d", "w", "s", " "].indexOf(e.key.toLowerCase()) !== -1) steered = true;
-  if (e.key === "ArrowLeft" || e.key === "a") lane = Math.max(-1, lane - 1);
-  if (e.key === "ArrowRight" || e.key === "d") lane = Math.min(1, lane + 1);
-  if ((e.key === "ArrowUp" || e.key === "w") && jumping <= 0 && alive) jumping = 0.02;
-  if (e.key === "ArrowDown" || e.key === "s") sliding = 0.45;
-  if (e.key === " ") { e.preventDefault(); throwBiscuit(); }
+  const k = e.key.toLowerCase();
+  keys[k] = true;
+  const game = ["arrowleft", "arrowright", "arrowup", "arrowdown", "a", "d", "w", "s", " "].indexOf(k) !== -1;
+  // While the fail card is up, keys belong to its buttons (Space/Enter press them).
+  if (!game || !alive) return;
+  // In a run, arrows and Space would otherwise scroll the page or click a focused button.
+  e.preventDefault();
+  if (e.repeat && (k === "arrowup" || k === "w" || k === " ")) return;
+  steered = true;
+  if (k === "arrowleft" || k === "a") lane = Math.max(-1, lane - 1);
+  if (k === "arrowright" || k === "d") lane = Math.min(1, lane + 1);
+  if ((k === "arrowup" || k === "w") && jumping <= 0) jumping = 0.02;
+  if (k === "arrowdown" || k === "s") sliding = 0.45;
+  if (k === " ") throwBiscuit();
 });
 addEventListener("keyup", (e) => { keys[e.key.toLowerCase()] = false; });
 document.getElementById("left").onclick = () => { steered = true; lane = Math.max(-1, lane - 1); };
@@ -915,6 +930,9 @@ renderer.domElement.addEventListener("touchend", (e) => {
   else if (dy > 24) { steered = true; sliding = 0.45; }
 }, { passive: true });
 
+const hudMile = document.getElementById("mile");
+const hudHeat = document.getElementById("heat");
+let hudMileText = "", hudHeatW = "", hudEarsKey = "", mapAt = 0;
 function tick(now) {
   const dt = Math.min(0.033, (now - last) / 1000);
   last = now;
@@ -1011,8 +1029,9 @@ function tick(now) {
   obstacles.forEach((o) => {
     if (!o.live) return;
     o.mesh.position.z += dt * speed;
-    if (alive && Math.abs(o.mesh.position.z) < 0.7 && Math.abs(o.mesh.position.x - laneX) < 0.95) {
+    if (alive && !o.judged && Math.abs(o.mesh.position.z) < 0.7 && Math.abs(o.mesh.position.x - laneX) < 0.95) {
       const cleared = (o.kind === "branch" && sliding > 0) || (o.kind !== "branch" && jumping > 0.08);
+      o.judged = true;
       if (!cleared) {
         o.live = false;
         o.mesh.visible = false;
@@ -1031,7 +1050,7 @@ function tick(now) {
   });
   trees.forEach((t) => {
     t.position.z += dt * speed;
-    if (t.position.z > 8) t.position.z -= 28 * 3.1 / 2;
+    if (t.position.z > 8) t.position.z -= 28 * 3.1;
   });
   const pos = snowBits.geometry.attributes.position;
   for (let i = 0; i < pos.count; i++) {
@@ -1041,9 +1060,14 @@ function tick(now) {
   }
   pos.needsUpdate = true;
 
-  document.getElementById("mile").textContent = mile.toFixed(1) + " mi · pin " + pin.toFixed(0);
-  document.getElementById("heat").style.width = Math.max(0, heat) * 100 + "%";
-  if (Math.floor(now / 400) % 2 === 0) renderMap();
+  const mileText = mile.toFixed(1) + " mi · pin " + pin.toFixed(0);
+  if (mileText !== hudMileText) { hudMileText = mileText; hudMile.textContent = mileText; }
+  const heatW = Math.round(Math.max(0, Math.min(1, heat)) * 1000) / 10 + "%";
+  if (heatW !== hudHeatW) { hudHeatW = heatW; hudHeat.style.width = heatW; }
+  let earsKey = "";
+  for (let i = 0; i < dogsUnlocked; i++) earsKey += dogObjs[i].sat ? "s" : dogObjs[i].hunger > 0.72 ? "h" : ".";
+  if (earsKey !== hudEarsKey) { hudEarsKey = earsKey; renderDogs(); }
+  if (now - mapAt > 200) { mapAt = now; renderMap(); }
   camera.position.x += (laneX * 0.35 - camera.position.x) * 0.08;
   camera.lookAt(laneX, 0.8, -6);
   renderer.render(scene, camera);
@@ -1051,6 +1075,7 @@ function tick(now) {
 }
 
 addEventListener("resize", () => {
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);

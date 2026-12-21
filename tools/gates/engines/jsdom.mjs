@@ -1,0 +1,100 @@
+// No-browser engine. Runs the real index.html game script in jsdom with a stub
+// WebGL renderer and a fixed 60 fps clock. Good for game logic and network
+// checks; it cannot load the ES-module model layer, so GLB loading is browser only.
+import fs from "node:fs";
+import path from "node:path";
+import { JSDOM, VirtualConsole } from "jsdom";
+
+export const name = "jsdom";
+export const canLoadModels = false;
+
+// A page's unhandled promise rejection is a console error in Chromium; count it
+// against the page that is open instead of crashing the run.
+let current = null;
+process.on("unhandledRejection", (e) => { if (current) current.push("unhandled rejection " + String((e && e.message) || e)); });
+
+export async function start(st) {
+  const read = (f) => fs.readFileSync(path.join(st.mush, f), "utf8");
+  const html = read("index.html").replace(/<script src="([^"]+)"><\/script>/g, (all, src) => {
+    if (src === "config.js") return "<script>window.MUSH_SUPABASE=null;</script>";
+    const file = path.join(st.mush, src);
+    if (!fs.existsSync(file)) return all;
+    const body = fs.readFileSync(file, "utf8").replace(/<\/script/gi, "<\\/script");
+    return src === "three.min.js"
+      ? "<script>" + body + "</script><script>__GATES_STUB_RENDERER__()</script>"
+      : "<script>" + body + "</script>";
+  });
+  return { open: (opts) => open(html, opts || {}), close: async () => {} };
+}
+
+async function open(html, opts) {
+  const errors = [];
+  current = errors;
+  const warnings = [];
+  const net = [];
+  let clock = 0;
+  let rafQ = [];
+  let frames = 0;
+  const vc = new VirtualConsole();
+  vc.on("jsdomError", (e) => errors.push(String((e && (e.stack || e.message)) || e)));
+  vc.on("error", (...a) => errors.push("console.error " + a.join(" ")));
+  vc.on("warn", (...a) => warnings.push(a.join(" ")));
+  const dom = new JSDOM(html, {
+    runScripts: "dangerously",
+    url: "http://localhost/",
+    virtualConsole: vc,
+    beforeParse(w) {
+      w.performance.now = () => clock;
+      w.__realNow = () => Number(process.hrtime.bigint()) / 1e6;
+      if (opts.mobile) { Object.defineProperty(w, "innerWidth", { value: 390 }); Object.defineProperty(w, "innerHeight", { value: 844 }); }
+      w.requestAnimationFrame = (cb) => { rafQ.push(cb); return rafQ.length; };
+      w.cancelAnimationFrame = () => {};
+      const record = (kind) => (url, opts) => {
+        net.push({ kind, url: String(url), method: ((opts && opts.method) || "GET").toUpperCase() });
+        return new w.Promise((_, reject) => reject(new w.TypeError("Failed to fetch (blocked by gate harness)")));
+      };
+      w.fetch = record("fetch");
+      w.navigator.sendBeacon = (url) => { net.push({ kind: "beacon", url: String(url), method: "POST" }); return false; };
+      w.WebSocket = class { constructor(url) { net.push({ kind: "websocket", url: String(url), method: "GET" }); throw new Error("blocked"); } };
+      const xo = w.XMLHttpRequest.prototype.open;
+      w.XMLHttpRequest.prototype.open = function (method, url) { net.push({ kind: "xhr", url: String(url), method: String(method).toUpperCase() }); return xo.apply(this, arguments); };
+      w.XMLHttpRequest.prototype.send = function () {};
+      const ctx2d = new Proxy({}, { get: (t, k) => (k in t ? t[k] : () => ({ width: 0 })), set: (t, k, v) => { t[k] = v; return true; } });
+      w.HTMLCanvasElement.prototype.getContext = function () { return ctx2d; };
+      w.__GATES_STUB_RENDERER__ = () => {
+        w.THREE.WebGLRenderer = class {
+          constructor() { this.domElement = w.document.createElement("canvas"); this.shadowMap = {}; }
+          setPixelRatio() {} setSize() {} setClearColor() {} render() { frames++; }
+        };
+      };
+    }
+  });
+  const w = dom.window;
+  const advance = async (ms) => {
+    const steps = Math.max(1, Math.round(ms / (1000 / 60)));
+    for (let i = 0; i < steps; i++) {
+      if (i % 60 === 0) await new Promise((r) => setImmediate(r));
+      clock += 1000 / 60;
+      const q = rafQ;
+      rafQ = [];
+      q.forEach((cb) => { try { cb(clock); } catch (e) { errors.push(String(e.stack || e)); } });
+    }
+  };
+  await advance(100);
+  return {
+    ev: async (expr) => { try { return JSON.parse(JSON.stringify(w.eval(expr)) ?? "null"); } catch (e) { errors.push("eval " + expr + ": " + e.message); throw e; } },
+    click: async (sel) => { const el = w.document.querySelector(sel); if (!el) throw new Error("no element " + sel); el.click(); },
+    key: async (k) => {
+      w.dispatchEvent(new w.KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }));
+      w.dispatchEvent(new w.KeyboardEvent("keyup", { key: k, bubbles: true }));
+    },
+    advance,
+    frames: () => frames,
+    net: () => net.slice(),
+    errors: () => errors.slice(),
+    warnings: () => warnings.slice(),
+    glb: () => [],
+    screenshot: async () => null,
+    close: async () => w.close()
+  };
+}

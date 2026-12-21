@@ -1,4 +1,5 @@
 # mush
+
 ## Gate checks (local only)
 
 One command runs the gate checks against a throwaway copy of the app. It never deploys, never calls Supabase, and never runs or marks Gate 12 (Brandyn certifies it).

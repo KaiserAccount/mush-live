@@ -3,8 +3,7 @@
 //   npm --prefix tools/gates install        # once
 //   npm run gates                           # real Chromium if Playwright has one, else jsdom
 // Options: --engine auto|browser|jsdom  --repo <checkout>  --out report.json  --shots <dir>
-// Exit code 1 when any checked gate fails. Gates with no definition yet are
-// reported as NOT CHECKED. Gate 12 is Brandyn's and is never run or marked.
+// Exit code 1 when any checked gate fails. Gate 12 is Brandyn's and is never run or marked.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -52,8 +51,8 @@ for (const g of GATES) {
   if (g.browserOnly && !engine.canLoadModels) { results.push({ id: g.id, name: g.name, status: "SKIPPED", detail: "needs a real browser (" + engine.name + " engine)" }); continue; }
   let page;
   try {
-    page = await app.open();
-    const r = await g.run(page, { models: st.models });
+    page = await app.open(g.open);
+    const r = await g.run(page, { models: st.models, engine: engine.name });
     const errs = page.errors();
     const net = classifyNet(page.net());
     const status = r.skip ? "SKIPPED" : r.pass && errs.length === 0 && net.payment === 0 ? "PASS" : "FAIL";

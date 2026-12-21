@@ -41,13 +41,15 @@ export async function start(st) {
   const browser = await chromium.launch();
   return {
     origin,
-    open: () => open(browser, origin),
+    open: (opts) => open(browser, origin, opts || {}),
     close: async () => { await browser.close(); server.kill(); }
   };
 }
 
-async function open(browser, origin) {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+async function open(browser, origin, opts) {
+  const ctx = await browser.newContext(opts.mobile
+    ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true }
+    : { viewport: { width: 1280, height: 800 } });
   const page = await ctx.newPage();
   const errors = [];
   const warnings = [];
@@ -60,6 +62,8 @@ async function open(browser, origin) {
   });
   page.on("request", (r) => reqs.push({ kind: r.resourceType(), url: r.url(), method: r.method() }));
   page.on("response", (r) => { if (/\.glb(\?|$)/.test(r.url())) glb.push({ url: r.url(), status: r.status() }); });
+  // Real clock for frame timing (gate 8), kept before the fake clock goes in.
+  await page.addInitScript(() => { const p = performance; const n = p.now.bind(p); window.__realNow = () => n(); });
   await page.clock.install({ time: new Date("2026-12-21T12:00:00Z") });
   await page.goto(origin + "/", { waitUntil: "load" });
   await page.clock.runFor(100);
@@ -69,6 +73,7 @@ async function open(browser, origin) {
   return {
     ev: (expr) => page.evaluate(expr),
     click: (sel) => page.$eval(sel, (el) => el.click()),
+    key: (k) => page.keyboard.press(k === " " ? "Space" : k),
     advance: (ms) => page.clock.runFor(Math.round(ms)),
     frames: () => null,
     net: () => reqs.filter((r) => !r.url.startsWith(origin + "/") || r.method !== "GET"),

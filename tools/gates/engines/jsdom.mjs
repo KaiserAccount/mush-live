@@ -24,10 +24,10 @@ export async function start(st) {
       ? "<script>" + body + "</script><script>__GATES_STUB_RENDERER__()</script>"
       : "<script>" + body + "</script>";
   });
-  return { open: () => open(html), close: async () => {} };
+  return { open: (opts) => open(html, opts || {}), close: async () => {} };
 }
 
-async function open(html) {
+async function open(html, opts) {
   const errors = [];
   current = errors;
   const warnings = [];
@@ -45,6 +45,8 @@ async function open(html) {
     virtualConsole: vc,
     beforeParse(w) {
       w.performance.now = () => clock;
+      w.__realNow = () => Number(process.hrtime.bigint()) / 1e6;
+      if (opts.mobile) { Object.defineProperty(w, "innerWidth", { value: 390 }); Object.defineProperty(w, "innerHeight", { value: 844 }); }
       w.requestAnimationFrame = (cb) => { rafQ.push(cb); return rafQ.length; };
       w.cancelAnimationFrame = () => {};
       const record = (kind) => (url, opts) => {
@@ -82,6 +84,10 @@ async function open(html) {
   return {
     ev: async (expr) => { try { return JSON.parse(JSON.stringify(w.eval(expr)) ?? "null"); } catch (e) { errors.push("eval " + expr + ": " + e.message); throw e; } },
     click: async (sel) => { const el = w.document.querySelector(sel); if (!el) throw new Error("no element " + sel); el.click(); },
+    key: async (k) => {
+      w.dispatchEvent(new w.KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }));
+      w.dispatchEvent(new w.KeyboardEvent("keyup", { key: k, bubbles: true }));
+    },
     advance,
     frames: () => frames,
     net: () => net.slice(),

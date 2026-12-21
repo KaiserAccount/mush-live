@@ -10,4 +10,4 @@ npx --prefix tools/gates playwright install chromium # once, for real-browser ru
 npm run gates                                        # add -- --shots ./gate-shots for screenshots
 ```
 
-With no Chromium it falls back to jsdom (game logic and network checks; no GLB check). It exits 1 if any checked gate fails. Gates 1 to 5, 8 and 11 have no written definition yet and show as NOT CHECKED; add them in `tools/gates/gates.mjs`.
+With no Chromium it falls back to jsdom (game logic and network checks; no GLB check or phone layout check). It exits 1 if any checked gate fails. The gate definitions and where each came from are at the top of `tools/gates/gates.mjs`.

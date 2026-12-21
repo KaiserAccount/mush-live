@@ -52,7 +52,8 @@ for (const g of GATES) {
   let page;
   try {
     page = await app.open(g.open);
-    const r = await g.run(page, { models: st.models, engine: engine.name });
+    const readSource = (f) => { const file = path.join(repo, "mush", f); return fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null; };
+    const r = await g.run(page, { models: st.models, engine: engine.name, readSource });
     const errs = page.errors();
     const net = classifyNet(page.net());
     const status = r.skip ? "SKIPPED" : r.pass && errs.length === 0 && net.payment === 0 ? "PASS" : "FAIL";
@@ -68,7 +69,7 @@ for (const g of GATES) {
 await app.close();
 unstage(st);
 
-const line = (r) => `${String(r.id).padStart(2)}  ${r.status.padEnd(11)} ${r.name ? r.name + " — " : ""}${r.detail}`;
+const line = (r) => `${String(r.id).padStart(3)}  ${r.status.padEnd(11)} ${r.name ? r.name + " — " : ""}${r.detail}`;
 console.log(`MUSH gates · engine ${engine.name} · ${repo}`);
 results.forEach((r) => console.log(line(r)));
 const failed = results.filter((r) => r.status === "FAIL");

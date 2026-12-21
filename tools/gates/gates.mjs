@@ -9,6 +9,8 @@
 //   respond right away, 3 hits count once, 4 the score adds up, 5 game over and
 //   restart work clean, 8 steady frame rate, 11 plays fine on a phone with touch.
 
+import { FUN_GATES } from "./fun-gates.mjs";
+
 const PAYMENT = /stripe|paypal|braintree|squareup|checkout|payment|billing|\/charge/i;
 
 export function classifyNet(net) {
@@ -239,5 +241,6 @@ export const GATES = [
     const bad = Object.entries(got).filter(([, v]) => !v).map(([k]) => k);
     return { pass: bad.length === 0 && layoutOk, detail: `${Object.keys(got).length - bad.length}/${Object.keys(got).length} touch inputs worked` + (bad.length ? ` (no response: ${bad.join(", ")})` : "") + `; ${layout}` };
   } },
+  ...FUN_GATES,
   { id: 12, owner: "Brandyn" }
 ];

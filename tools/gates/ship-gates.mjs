@@ -109,7 +109,8 @@ export const SHIP_GATES = [
     await p.ev(`(lane = 0, laneX = 0, true)`);
     await p.advance(400);
     await quietTrail(p);
-    await place(p, "log", 1, -5);
+    // A log in the next lane that will be 4 m ahead when the gust lands.
+    await place(p, "log", 1, "-(4 + 0.7 * speed)");
     await p.ev("startGust(1)");
     const hits0 = await p.ev("runStats.streak");
     await p.advance(1200);
@@ -183,7 +184,7 @@ export const SHIP_GATES = [
     const pass = gl.msg && gl.hud === "none" && gl.errors === 0 && st.moving && st.alive && st.errors === 0;
     return { pass, detail: `no WebGL: message shown ${gl.msg}, HUD hidden ${gl.hud === "none"}, ${gl.errors} errors; storage blocked: runs ${st.moving}, restarts ${st.alive}, ${st.errors} errors` };
   } },
-  { id: "F19", name: "Sound: each event asks for its sound; mute works; blocked audio never errors", async run(p) {
+  { id: "F19", name: "Sound: each event asks for its sound; mute works; blocked audio never errors", async run(p, ctx) {
     const miss = await need(p, ["sfxLog", "SFX"]);
     if (miss.length) return { pass: false, detail: "not built: " + miss.join(", ") };
     await quietTrail(p);
@@ -198,11 +199,12 @@ export const SHIP_GATES = [
     await p.advance(300);
     await keepWarm(p);
     await p.ev(`notice({ kind: "rank", text: "Rank up · gate check" })`);
+    const loopRunning = await p.ev("sfxLoopOn");
     await p.ev(`(alive && fail("Gate check."), true)`);
     const got = await p.ev(`sfxLog.map((s) => s.name)`);
     const want = ["bark", "crunch", "crash", "chime"];
     const missing = want.filter((n) => got.indexOf(n) === -1);
-    const loopOn = await p.ev(`sfxLog.some((s) => s.name === "bells")`);
+    const loopOn = loopRunning && !(await p.ev("sfxLoopOn"));
     await p.click("#again");
     await p.advance(100);
     await p.ev(`(settings.mute = false, toggleMute(), sfxLog.length = 0, true)`);
@@ -211,6 +213,6 @@ export const SHIP_GATES = [
     const muted = await p.ev(`sfxLog.filter((s) => s.played).length`);
     const files = ctx.readSource ? want.concat("bells").every((n) => /sfx\//.test(ctx.readSource("index.html") || "")) : false;
     const pass = missing.length === 0 && loopOn && muted === 0 && p.errors().length === 0 && files;
-    return { pass, detail: `sounds asked for: ${[...new Set(got)].join(", ")}${missing.length ? " (missing " + missing.join(", ") + ")" : ""}; bells loop while running ${loopOn}; sounds played while muted ${muted}; ${p.errors().length} errors with audio unavailable (jsdom)` };
+    return { pass, detail: `sounds asked for: ${[...new Set(got)].join(", ")}${missing.length ? " (missing " + missing.join(", ") + ")" : ""}; bells loop on while running and off after the fail ${loopOn}; sounds played while muted ${muted}; ${p.errors().length} errors with audio unavailable (jsdom)` };
   } }
 ];

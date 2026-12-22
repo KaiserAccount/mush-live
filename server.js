@@ -11,7 +11,8 @@ const types = {
   ".json": "application/json; charset=utf-8",
   ".png": "image/png",
   ".webp": "image/webp",
-  ".glb": "model/gltf-binary"
+  ".glb": "model/gltf-binary",
+  ".mp3": "audio/mpeg"
 };
 
 function configScript() {

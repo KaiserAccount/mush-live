@@ -6,9 +6,11 @@
 # entity's primitive, so this stage never blocks a deploy on a bad mirror.
 FROM node:20-alpine AS models
 WORKDIR /build/tools
-COPY tools/package.json tools/build-models.mjs ./
+COPY tools/package.json tools/build-models.mjs tools/fetch-sfx.mjs ./
 RUN npm install --no-audit --no-fund
 RUN node build-models.mjs /build/out
+# Sound effects (ElevenLabs via fal). Skips any that fail; the game stays quiet.
+RUN node fetch-sfx.mjs /build/out
 
 FROM node:20-alpine
 WORKDIR /app

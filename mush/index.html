@@ -130,6 +130,29 @@
   .card details { margin-top: 8px; font-size: 12px; }
   .card summary { cursor: pointer; letter-spacing: .1em; text-transform: uppercase; font-size: 11px; opacity: .8; pointer-events: auto; }
   .tasks h2 { margin: 0 0 4px; font-size: 11px; letter-spacing: .14em; font-weight: 600; opacity: .75; }
+  #title, #pausecard, #nogl {
+    position: fixed; inset: 0; z-index: 6; display: none; place-items: center;
+    background: radial-gradient(ellipse at 50% 30%, rgba(30,44,60,.72), rgba(8,10,14,.9)); pointer-events: auto;
+  }
+  #title.show, #pausecard.show, #nogl.show { display: grid; }
+  #title h1 { font-size: 44px; margin: 0; letter-spacing: .2em; }
+  #title .sub { margin: 2px 0 14px; color: var(--amber); letter-spacing: .14em; text-transform: uppercase; font-size: 12px; }
+  #title .stats { display: flex; gap: 16px; margin: 0 0 12px; font-size: 13px; }
+  #title .stats b { display: block; font-size: 20px; color: var(--paper); }
+  .card button.big { width: 100%; padding: 16px; font-size: 16px; margin-top: 12px; background: var(--red); }
+  .card .row button { min-height: 44px; }
+  #pausebtn {
+    position: fixed; right: 12px; top: 84px; z-index: 4; pointer-events: auto; border: 0; border-radius: 10px;
+    background: rgba(20,16,12,.7); color: var(--paper); font: inherit; font-size: 12px; letter-spacing: .1em;
+    min-width: 44px; min-height: 36px; padding: 6px 10px;
+  }
+  #gust {
+    position: fixed; left: 50%; top: 42%; transform: translateX(-50%); z-index: 3; pointer-events: none;
+    font-size: 22px; font-weight: 700; letter-spacing: .12em; color: #fff; text-shadow: 0 2px 6px rgba(0,0,0,.6);
+    opacity: 0; transition: opacity .12s;
+  }
+  #gust.show { opacity: 1; }
+  @media (prefers-reduced-motion: reduce) { .toast { animation: none; } #story { transition: none; } }
 </style>
 </head>
 <body>
@@ -153,6 +176,49 @@
 <div id="toasts"></div>
 <div id="story"></div>
 <div id="flash"></div>
+<div id="gust"></div>
+<button id="pausebtn" aria-label="Pause">II</button>
+<div id="title" class="show">
+  <div class="card">
+    <h1>MU<span>SH</span></h1>
+    <div class="sub">The Long Night</div>
+    <p>Run the trail, feed the line, keep the lamps lit. Dogs sit. They never die.</p>
+    <div class="stats">
+      <div>Best<b id="title-best">0</b></div>
+      <div>Rank<b id="title-rank">Greenhorn</b></div>
+    </div>
+    <div class="tasks">
+      <h2>Trail tasks · finish all 3 to rank up</h2>
+      <ul id="title-tasks"></ul>
+    </div>
+    <button id="start" class="big">Mush!</button>
+    <div class="hint">Enter, Space or tap to start. Arrows or swipe to steer, up jumps, down slides, Space throws a biscuit. Catch one mid-jump to feed two dogs. P pauses.</div>
+    <details><summary>Settings</summary>
+      <div class="row" style="margin-top:8px">
+        <button id="shake-toggle">Screen shake: on</button>
+        <button id="mute-toggle">Sound: on</button>
+        <button id="reset-progress">Reset progress</button>
+      </div>
+    </details>
+  </div>
+</div>
+<div id="pausecard">
+  <div class="card">
+    <h1>Paused</h1>
+    <p>The line waits. So does the cold.</p>
+    <div class="row">
+      <button id="resume" class="primary">Resume</button>
+      <button id="mute-toggle2">Sound: on</button>
+    </div>
+  </div>
+</div>
+<div id="nogl">
+  <div class="card">
+    <h1>MU<span>SH</span></h1>
+    <p>Mush needs 3D graphics (WebGL), and this browser has them turned off or can't start them.</p>
+    <p>Try Chrome, Safari, Edge or Firefox with hardware acceleration on, or open the game on another device.</p>
+  </div>
+</div>
 <div id="controls">
   <div>
     <button id="left">Haw</button>
@@ -211,31 +277,44 @@ const ROSTER = [
   { name: "Boon", job: "team", color: 0xefe6dc, coat: 0xe39a3c, jump: 1.05, short: false, bio: "The youngest. Loves everyone on the trail." }
 ];
 const STORY = [
-  { camp: "Yard", speaker: "The General", text: "Six camps, one trail, and the longest night is coming. Keep the lamps lit and the dogs fed, Wren. Red knows the way. You're learning it." },
-  { camp: "River Ice", speaker: "The kennel keeper", text: "Ice sings under the runners out here. Listen to it and you'll hear the soft spots before you find them." },
-  { camp: "Spruce Cut", speaker: "Cabin Hede", text: "Hede presses a spare lamp wick into your mitt. \"For the Night Lamp. It's been flickering all week.\"" },
-  { camp: "Blowout Ridge", speaker: "Trapper Ivar", text: "\"The ridge shoves. Don't fight it. Lean into it, and keep your eyes on the lead dog.\"" },
-  { camp: "Night Lamp", speaker: "Nurse Odile", text: "She lights Hede's wick and the whole trail behind you glows. \"Now they'll see you coming.\"" },
-  { camp: "Village", speaker: "Grandma Nell", text: "Nell opens the chest and laughs. \"Took you long enough, Wren. Same time next week?\" The trail loops. The orders keep coming." }
+  { chapter: 1, camp: "Yard", speaker: "The General", text: "Six camps, one trail, and the longest night is coming. Keep the lamps lit and the dogs fed, Wren. Red knows the way. You're learning it." },
+  { chapter: 1, camp: "River Ice", speaker: "The kennel keeper", text: "Ice sings under the runners out here. Listen to it and you'll hear the soft spots before you find them." },
+  { chapter: 1, camp: "Spruce Cut", speaker: "Cabin Hede", text: "Hede presses a spare lamp wick into your mitt. \"For the Night Lamp. It's been flickering all week.\"" },
+  { chapter: 1, camp: "Blowout Ridge", speaker: "Trapper Ivar", text: "\"The ridge shoves. Don't fight it. Lean into it, and keep your eyes on the lead dog.\"" },
+  { chapter: 1, camp: "Night Lamp", speaker: "Nurse Odile", text: "She lights Hede's wick and the whole trail behind you glows. \"Now they'll see you coming.\"" },
+  { chapter: 1, camp: "Village", speaker: "Grandma Nell", text: "Nell opens the chest and laughs. \"Took you long enough, Wren. Same time next week?\" The trail loops. The orders keep coming." },
+  { chapter: 2, camp: "River Ice", speaker: "The kennel keeper", text: "Storm's coming down off the ridge. The General wants every lamp doubled before it hits. Keep your line tight, the wind will push." },
+  { chapter: 2, camp: "Spruce Cut", speaker: "Cabin Hede", text: "A stray pup is curled in Hede's woodpile. \"She followed the coal smell all the way from the river. Take her, she already likes Red.\" The pup rides in the basket. Pip is not pleased." },
+  { chapter: 2, camp: "Blowout Ridge", speaker: "Trapper Ivar", text: "\"Never seen the ridge this bad. The gusts call out before they hit. Watch for them, and don't let one throw you into a log.\"" },
+  { chapter: 2, camp: "Night Lamp", speaker: "Nurse Odile", text: "\"Both lamps are holding. That pup needs a name.\" Wren calls her Ember, for the lamp she slept beside." },
+  { chapter: 2, camp: "Village", speaker: "Grandma Nell", text: "\"You brought a pup through that? Of course you did.\" Behind you every lamp on the trail is burning. The storm can do what it likes." }
 ];
+const CHAPTERS = { 1: "The Long Night", 2: "The Storm Road" };
+// Storage can be missing or throw (private mode, sandboxed frames). The game
+// plays on without it; progress just isn't kept.
+const store = {
+  get(k) { try { return window.localStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { window.localStorage.setItem(k, v); } catch (e) {} },
+  del(k) { try { window.localStorage.removeItem(k); } catch (e) {} }
+};
 const SAVE = "mush-pin-v1";
 const QUEUE = "mush-queue-v1";
 const load = () => {
-  try { return JSON.parse(localStorage.getItem(SAVE)) || MushOrders.fresh(); }
+  try { return JSON.parse(store.get(SAVE)) || MushOrders.fresh(); }
   catch (e) { return MushOrders.fresh(); }
 };
-const save = (s) => localStorage.setItem(SAVE, JSON.stringify(s));
+const save = (s) => store.set(SAVE, JSON.stringify(s));
 const readQueue = () => {
-  try { return JSON.parse(localStorage.getItem(QUEUE)) || []; }
+  try { return JSON.parse(store.get(QUEUE)) || []; }
   catch (e) { return []; }
 };
-const writeQueue = (q) => localStorage.setItem(QUEUE, JSON.stringify(q));
+const writeQueue = (q) => store.set(QUEUE, JSON.stringify(q));
 function deviceId() {
   const key = "mush-device";
-  let id = localStorage.getItem(key);
+  let id = store.get(key);
   if (!id) {
     id = (crypto.randomUUID && crypto.randomUUID()) || ("mush-" + Date.now());
-    localStorage.setItem(key, id);
+    store.set(key, id);
   }
   return id;
 }
@@ -260,7 +339,15 @@ function queueState() {
   flushSoon();
 }
 
-const renderer = new THREE.WebGLRenderer({ antialias: true });
+// Without WebGL there is no 3D: say so plainly instead of showing a frozen HUD.
+let noGL = false;
+const renderer = (() => {
+  try { return new THREE.WebGLRenderer({ antialias: true }); }
+  catch (e) {
+    noGL = true;
+    return { domElement: document.createElement("canvas"), shadowMap: {}, setPixelRatio() {}, setSize() {}, render() {} };
+  }
+})();
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
@@ -489,6 +576,10 @@ function biomeAt(m) {
   if (cycle >= 95) return { name: "Spruce Cut", fog: 0x9aada8, amb: 0.7, sun: 0.85, amber: 0.15, trees: 1, drain: 0.048 };
   return { name: "River Ice", fog: 0xc5d4dc, amb: 0.85, sun: 1.1, amber: 0.1, trees: 0.15, drain: 0.036 };
 }
+// Loop 2 and later run through a storm: closer fog, heavier snow and gusts
+// off the ridge too. The Village light still holds.
+function stormAt(m) { return m > MushOrders.LOOP && !MushOrders.inVillage(m); }
+function gustyAt(m) { return biomeAt(m).name === "Blowout Ridge" || stormAt(m); }
 function campIndex(m) {
   let idx = 0;
   CAMPS.forEach((c, i) => { if (m + 0.01 >= c.mile) idx = i; });
@@ -549,9 +640,14 @@ let shownBiome = "";
 scene.background = new THREE.Color(0xc5d4dc);
 function applyBiome() {
   const b = biomeAt(mile);
-  if (b.name === shownBiome) return b;
-  shownBiome = b.name;
-  document.getElementById("biome").textContent = b.name;
+  const storm = stormAt(mile);
+  const key = b.name + (storm ? "/storm" : "");
+  if (key === shownBiome) return b;
+  shownBiome = key;
+  document.getElementById("biome").textContent = b.name + (storm ? " · storm" : "");
+  scene.fog.near = storm ? 7 : 12;
+  scene.fog.far = storm ? 30 : 46;
+  snowBits.material.size = storm ? 0.1 : 0.06;
   scene.fog.color.setHex(b.fog);
   scene.background.setHex(b.fog);
   sun.intensity = b.sun;
@@ -705,11 +801,11 @@ const STUBS = [
   { id: "next-camp", label: "Next camp" }
 ];
 let stubState = (() => {
-  try { return Object.assign({ coat: false, stove: false, passUntil: 0 }, JSON.parse(localStorage.getItem(STUB_KEY))); }
+  try { return Object.assign({ coat: false, stove: false, passUntil: 0 }, JSON.parse(store.get(STUB_KEY))); }
   catch (e) { return { coat: false, stove: false, passUntil: 0 }; }
 })();
 let pouchLeft = 0;
-const saveStubs = () => localStorage.setItem(STUB_KEY, JSON.stringify(stubState));
+const saveStubs = () => store.set(STUB_KEY, JSON.stringify(stubState));
 const passLive = () => stubState.passUntil > Date.now();
 function drainMult() {
   return (stubState.coat || passLive() ? MushEconomy.COAT_DRAIN_MULT : 1) * (stubState.stove ? MushEconomy.STOVE_DRAIN_MULT : 1);
@@ -788,10 +884,10 @@ function useStub(id) {
 // nothing expires, and nothing is sent anywhere.
 const PROG_KEY = "mush-progress-v1";
 let prog = (() => {
-  try { return MushProgress.normalize(JSON.parse(localStorage.getItem(PROG_KEY))); }
+  try { return MushProgress.normalize(JSON.parse(store.get(PROG_KEY))); }
   catch (e) { return MushProgress.fresh(); }
 })();
-const saveProg = () => localStorage.setItem(PROG_KEY, JSON.stringify(prog));
+const saveProg = () => store.set(PROG_KEY, JSON.stringify(prog));
 let runStats = MushProgress.newRun();
 let bag = MushEconomy.BAG_MAX;
 let runId = 1;
@@ -813,6 +909,7 @@ function notice(n) {
   noticeLog.push(n);
   if (noticeLog.length > 200) noticeLog.shift();
   toast(n.text);
+  if (n.kind === "rank") sfx("chime");
   if (n.kind === "rank") showBanner("Rank up", MushProgress.rankName(prog.rank) + ". Score x" + MushProgress.mult(prog.rank) + ". New trail tasks are on the card.");
 }
 function notices(list) {
@@ -829,10 +926,17 @@ function showBanner(title, text) {
   storyEl.classList.add("show");
   storyT = MushEconomy.STORY_SECONDS;
 }
-function storyBeat(campName) {
-  if (!MushProgress.addJournal(prog, campName)) return;
-  const beat = STORY.find((s) => s.camp === campName);
-  if (beat) showBanner(beat.speaker, beat.text);
+// Chapter n plays on loop n of the trail. Journal keys: "Camp" for chapter 1
+// (saved games keep working), "n:Camp" after that.
+function chapterOf(campMile) { return campMile <= MushOrders.LOOP ? 1 : Math.floor((campMile - 1e-6) / MushOrders.LOOP) + 1; }
+function journalKey(chapter, camp) { return chapter === 1 ? camp : chapter + ":" + camp; }
+function storyBeat(campName, campMile) {
+  const chapter = chapterOf(campMile || 0);
+  const beat = STORY.find((s) => s.camp === campName && s.chapter === chapter);
+  if (!beat) return;
+  if (!MushProgress.addJournal(prog, journalKey(chapter, campName))) return;
+  const first = chapter > 1 && !STORY.some((s) => s.chapter === chapter && s !== beat && prog.journal.indexOf(journalKey(chapter, s.camp)) !== -1);
+  showBanner((first ? "Chapter " + chapter + " · " + CHAPTERS[chapter] + " · " : "") + beat.speaker, beat.text);
   saveProg();
 }
 function pop(text, cls) {
@@ -846,7 +950,8 @@ function pop(text, cls) {
   while (pops.length > MushEconomy.POP_MAX) pops.shift().el.remove();
 }
 function hitFx() {
-  shake = MushEconomy.SHAKE;
+  sfx("crash");
+  if (settings.shake) shake = MushEconomy.SHAKE;
 }
 function paintBag() {
   document.getElementById("biscuit").textContent = "Biscuit · " + bag;
@@ -895,6 +1000,7 @@ function collect(k) {
   if (k.kind === "tin") {
     bag = Math.min(MushEconomy.BAG_MAX, bag + MushEconomy.BAG_TIN);
     heat = Math.min(1, heat + MushEconomy.TIN_HEAT);
+    sfx("crunch");
     paintBag();
     pop("+" + MushEconomy.BAG_TIN + " biscuits", "bell");
     notices(MushProgress.onTin(prog, runStats));
@@ -965,11 +1071,13 @@ function renderCard(isBest) {
   });
   const journal = document.getElementById("journal");
   journal.textContent = "";
-  prog.journal.forEach((camp) => {
-    const beat = STORY.find((s) => s.camp === camp);
+  prog.journal.forEach((key) => {
+    const m = /^(\d+):(.*)$/.exec(key);
+    const chapter = m ? +m[1] : 1, camp = m ? m[2] : key;
+    const beat = STORY.find((s) => s.camp === camp && s.chapter === chapter);
     if (!beat) return;
     const li = document.createElement("li");
-    li.textContent = camp + " · " + beat.speaker + ": " + beat.text;
+    li.textContent = "Ch " + chapter + " · " + camp + " · " + beat.speaker + ": " + beat.text;
     journal.appendChild(li);
   });
   const kennel = document.getElementById("kennel");
@@ -980,6 +1088,128 @@ function renderCard(isBest) {
     kennel.appendChild(li);
   });
 }
+
+// ---- Ship-ready: title, pause, settings, sound, gusts, comeback help ----
+const SETTINGS_KEY = "mush-settings-v1";
+const reducedMotion = (() => { try { return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch (e) { return false; } })();
+let settings = (() => {
+  try { return Object.assign({ shake: !reducedMotion, mute: false }, JSON.parse(store.get(SETTINGS_KEY))); }
+  catch (e) { return { shake: !reducedMotion, mute: false }; }
+})();
+const saveSettings = () => store.set(SETTINGS_KEY, JSON.stringify(settings));
+let paused = true;          // the title screen holds the run until Mush is pressed
+let onTitle = true;
+let assist = false, failsHere = 0, lastFailPin = -1;
+let gust = null, gustCool = 0;
+const gustEl = document.getElementById("gust");
+function speedCap() { return assist ? 22 : 26; }
+function startGust(dir) {
+  if (lane + dir > 1 || lane + dir < -1) dir = -dir;
+  gust = { dir, t: 0.7 };
+  gustEl.textContent = dir < 0 ? "<< Gust" : "Gust >>";
+  gustEl.classList.add("show");
+}
+
+// Sound. Files are fetched at build time into mush/sfx/ (tools/fetch-sfx.mjs);
+// a missing file or a browser that blocks audio just stays quiet.
+const SFX = { bark: "sfx/bark.mp3", bells: "sfx/bells.mp3", crash: "sfx/crash.mp3", crunch: "sfx/crunch.mp3", chime: "sfx/chime.mp3" };
+const sfxLog = [];
+const sfxPool = {};
+let sfxLoopOn = false;
+let audioUnlocked = false;
+const audioOk = (() => { try { const a = new Audio(); return !!(a.canPlayType && a.canPlayType("audio/mpeg")); } catch (e) { return false; } })();
+function audioFor(name) {
+  if (!sfxPool[name]) { const a = new Audio(SFX[name]); a.preload = "auto"; a.volume = name === "bells" ? 0.3 : 0.7; if (name === "bells") a.loop = true; sfxPool[name] = a; }
+  return sfxPool[name];
+}
+function sfx(name) {
+  const played = !settings.mute && audioOk && audioUnlocked && !!SFX[name];
+  sfxLog.push({ name, played });
+  if (sfxLog.length > 100) sfxLog.shift();
+  if (!played) return;
+  try { const a = audioFor(name); a.currentTime = 0; const r = a.play(); if (r && r.catch) r.catch(() => {}); } catch (e) {}
+}
+function startLoop() {
+  sfxLoopOn = true;
+  const played = !settings.mute && audioOk && audioUnlocked;
+  sfxLog.push({ name: "bells", played });
+  if (!played) return;
+  try { const r = audioFor("bells").play(); if (r && r.catch) r.catch(() => {}); } catch (e) {}
+}
+function stopLoop() {
+  sfxLoopOn = false;
+  try { if (sfxPool.bells) sfxPool.bells.pause(); } catch (e) {}
+}
+function paintToggles() {
+  document.getElementById("shake-toggle").textContent = "Screen shake: " + (settings.shake ? "on" : "off");
+  ["mute-toggle", "mute-toggle2"].forEach((id) => { document.getElementById(id).textContent = "Sound: " + (settings.mute ? "off" : "on"); });
+}
+function toggleMute() {
+  settings.mute = !settings.mute;
+  saveSettings();
+  paintToggles();
+  if (settings.mute) stopLoop(); else if (alive && !paused) startLoop();
+}
+function renderTitle() {
+  document.getElementById("title-best").textContent = String(Math.floor(prog.best));
+  document.getElementById("title-rank").textContent = MushProgress.rankName(prog.rank);
+  const ul = document.getElementById("title-tasks");
+  ul.textContent = "";
+  prog.tasks.forEach((t) => {
+    const li = document.createElement("li");
+    li.textContent = MushProgress.taskText(t) + " · " + Math.floor(t.count) + "/" + t.target;
+    if (t.done) li.className = "done";
+    ul.appendChild(li);
+  });
+  paintToggles();
+}
+function startGame() {
+  if (!onTitle || noGL) return;
+  onTitle = false;
+  paused = false;
+  audioUnlocked = true;
+  document.getElementById("title").classList.remove("show");
+  sfx("bark");
+  startLoop();
+}
+function pauseGame() {
+  if (paused || onTitle || !alive) return;
+  paused = true;
+  stopLoop();
+  document.getElementById("pausecard").classList.add("show");
+}
+function resumeGame() {
+  if (!paused || onTitle) return;
+  paused = false;
+  document.getElementById("pausecard").classList.remove("show");
+  if (alive) startLoop();
+}
+let resetArmed = false;
+function resetProgress() {
+  const btn = document.getElementById("reset-progress");
+  if (!resetArmed) { resetArmed = true; btn.textContent = "Tap again to reset everything"; return; }
+  resetArmed = false;
+  btn.textContent = "Progress reset";
+  prog = MushProgress.fresh();
+  saveProg();
+  run = MushOrders.fresh();
+  pin = 0; mile = 0; lastPlantedMile = 0; dogsUnlocked = run.dogs;
+  dogObjs.forEach((d, i) => { d.mesh.visible = i < dogsUnlocked; d.sat = false; });
+  save(run);
+  paintOrder();
+  renderDogs();
+  renderMap();
+  renderTitle();
+}
+document.getElementById("start").onclick = startGame;
+document.getElementById("pausebtn").onclick = () => (paused ? resumeGame() : pauseGame());
+document.getElementById("resume").onclick = resumeGame;
+document.getElementById("shake-toggle").onclick = () => { settings.shake = !settings.shake; saveSettings(); paintToggles(); };
+document.getElementById("mute-toggle").onclick = toggleMute;
+document.getElementById("mute-toggle2").onclick = toggleMute;
+document.getElementById("reset-progress").onclick = resetProgress;
+document.addEventListener("visibilitychange", () => { if (document.hidden) pauseGame(); });
+addEventListener("blur", pauseGame);
 
 function fail(reason) {
   if (!alive) return;
@@ -998,6 +1228,11 @@ function fail(reason) {
   const isBest = MushProgress.endRun(prog, runStats);
   saveProg();
   renderCard(isBest);
+  sfx("crash");
+  stopLoop();
+  // Comeback help: three fails without moving the pin ease the pace until the next camp.
+  if (pin === lastFailPin) failsHere += 1; else { lastFailPin = pin; failsHere = 1; }
+  if (failsHere >= 3 && !assist) { assist = true; toast("Red knows this stretch. Easier pace until the next camp."); }
   const cb = document.getElementById("callback");
   cb.style.display = left > 0 ? "" : "none";
   cb.textContent = "Call the dog back · " + left + " left";
@@ -1045,6 +1280,7 @@ function callBack() {
   document.getElementById("overlay").classList.remove("show");
   persist();
   toast("The dog is back in the line.");
+  startLoop();
   renderDogs();
   return true;
 }
@@ -1071,6 +1307,7 @@ function resetRun() {
   document.getElementById("overlay").classList.remove("show");
   persist();
   toast("Mush. Feed the ears. Hold the line.");
+  startLoop();
   renderDogs();
 }
 function plantCamp(camp) {
@@ -1090,15 +1327,18 @@ function plantCamp(camp) {
   paintBag();
   notices(MushProgress.onCamp(prog, runStats));
   if (planted.delivered) notices(MushProgress.onDeliver(prog));
-  storyBeat(camp.name);
+  storyBeat(camp.name, camp.mile);
+  if (assist) { assist = false; failsHere = 0; toast("New camp. Full pace again."); }
+  sfx("bark");
   persist();
 }
 function throwBiscuit() {
   if (!alive) return;
-  const hungry = dogObjs
+  const line = dogObjs
     .map((d, i) => ({ d, i }))
     .filter((x) => x.i < dogsUnlocked && !x.d.sat)
-    .sort((a, b) => b.d.hunger - a.d.hunger)[0];
+    .sort((a, b) => b.d.hunger - a.d.hunger);
+  const hungry = line[0];
   if (!hungry) return;
   if (bag <= 0) {
     if (runClock - emptyBagAt > 1.5) { emptyBagAt = runClock; toast("The bag is empty. Grab a biscuit tin."); }
@@ -1110,8 +1350,14 @@ function throwBiscuit() {
   hungry.d.hunger = 0.05;
   heat = Math.min(1, heat + 0.16);
   const air = jumping > 0;
-  toast(air ? hungry.d.spec.name + " leapt and caught it" : hungry.d.spec.name + " caught it");
+  // A biscuit thrown mid-jump breaks in two: the two hungriest dogs both eat.
+  const second = air ? line[1] : null;
+  let fed2 = false;
+  if (second) { fed2 = second.d.hunger > 0.6; second.d.hunger = 0.05; }
+  toast(air ? hungry.d.spec.name + (second ? " and " + second.d.spec.name : "") + " leapt and caught it" : hungry.d.spec.name + " caught it");
   notices(MushProgress.onFeed(prog, wasHungry));
+  if (fed2) notices(MushProgress.onFeed(prog, true));
+  sfx("crunch");
   renderDogs();
 }
 function wrongSlot(i) {
@@ -1172,6 +1418,12 @@ function tryJump() {
 addEventListener("keydown", (e) => {
   const k = e.key.toLowerCase();
   keys[k] = true;
+  if (onTitle) {
+    if (k === "enter" || k === " ") { e.preventDefault(); startGame(); }
+    return;
+  }
+  if (k === "p" || k === "escape") { e.preventDefault(); if (paused) resumeGame(); else pauseGame(); return; }
+  if (paused) return;
   const game = ["arrowleft", "arrowright", "arrowup", "arrowdown", "a", "d", "w", "s", " "].indexOf(k) !== -1;
   // While the fail card is up, keys belong to its buttons (Space/Enter press them).
   if (!game || !alive) return;
@@ -1196,11 +1448,13 @@ document.getElementById("callback").onclick = callBack;
 addEventListener("pagehide", commitFail);
 
 let touchX = 0, touchY = 0;
+document.getElementById("title").addEventListener("touchend", (e) => { if (e.target && e.target.closest && e.target.closest("button, details, summary")) return; startGame(); }, { passive: true });
 renderer.domElement.addEventListener("touchstart", (e) => {
   touchX = e.changedTouches[0].clientX;
   touchY = e.changedTouches[0].clientY;
 }, { passive: true });
 renderer.domElement.addEventListener("touchend", (e) => {
+  if (paused) return;
   const dx = e.changedTouches[0].clientX - touchX;
   const dy = e.changedTouches[0].clientY - touchY;
   if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 24) { steered = true; lane = dx < 0 ? Math.max(-1, lane - 1) : Math.min(1, lane + 1); }
@@ -1215,11 +1469,17 @@ const hudScore = document.getElementById("score");
 const hudStreak = document.getElementById("streak");
 let hudScoreText = "", hudStreakText = "";
 function tick(now) {
+  if (paused) {
+    last = now;
+    renderer.render(scene, camera);
+    requestAnimationFrame(tick);
+    return;
+  }
   const dt = Math.min(0.033, (now - last) / 1000);
   last = now;
   const b = applyBiome();
   if (alive) {
-    speed = Math.min(26, speed + dt * 0.35);
+    speed = Math.min(speedCap(), speed + dt * 0.35);
     const pull = dogObjs.filter((d, i) => i < dogsUnlocked && !d.sat).length / Math.max(2, dogsUnlocked);
     const dm = dt * speed * 0.08 * (0.55 + pull);
     mile += dm;
@@ -1228,8 +1488,20 @@ function tick(now) {
     notices(MushProgress.onMiles(prog, runStats, dm));
     heat -= dt * b.drain * MushEconomy.COLD_MULT * (1 + speed / 40) * drainMult();
     const weights = MushOrders.weights(run);
-    wind = b.name === "Blowout Ridge" ? Math.sin(now / 400) * weights.wind : 0;
-    if (wind > weights.gust && Math.random() < dt * 0.8) lane = Math.max(-1, Math.min(1, lane + (Math.random() < 0.5 ? -1 : 1)));
+    wind = gustyAt(mile) ? Math.sin(now / 400) * weights.wind * (b.name === "Blowout Ridge" ? 1 : 0.5) : 0;
+    gustCool = Math.max(0, gustCool - dt);
+    if (!gust && gustCool <= 0 && gustyAt(mile) && Math.random() < dt * (b.name === "Blowout Ridge" ? 0.6 : 0.25)) startGust(Math.random() < 0.5 ? -1 : 1);
+    if (gust) {
+      gust.t -= dt;
+      if (gust.t <= 0) {
+        const target = Math.max(-1, Math.min(1, lane + gust.dir));
+        const blocked = obstacles.some((o) => o.live && !o.judged && Math.abs(o.mesh.position.x - target * 1.7) < 0.95 && o.mesh.position.z > -8 && o.mesh.position.z < 2);
+        if (!blocked) lane = target;
+        gust = null;
+        gustCool = 3;
+        gustEl.classList.remove("show");
+      }
+    }
     director(dt);
     dogObjs.forEach((d, i) => {
       if (i >= dogsUnlocked || d.sat) return;
@@ -1419,7 +1691,15 @@ boot.texts.forEach(toast);
 toast("Red is already pulling. Feed the ears.");
 warmUp();
 paintBag();
-storyBeat("Yard");
+renderTitle();
+if (noGL) {
+  document.getElementById("title").classList.remove("show");
+  document.getElementById("hud").style.display = "none";
+  document.getElementById("controls").style.display = "none";
+  document.getElementById("pausebtn").style.display = "none";
+  document.getElementById("nogl").classList.add("show");
+}
+storyBeat("Yard", 0);
 deviceId();
 requestAnimationFrame(tick);
 pullRemote();

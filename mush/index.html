@@ -106,6 +106,30 @@
   .stubs .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
   .stubs button { padding: 9px 8px; font-size: 10px; text-align: left; }
   .stubs button b { color: var(--amber); }
+  .scorebox { text-align: right; }
+  .score { font-variant-numeric: tabular-nums; font-size: 20px; font-weight: 700; letter-spacing: .04em; }
+  .streak { font-size: 11px; letter-spacing: .1em; color: var(--amber); min-height: 14px; }
+  #story {
+    position: fixed; left: 50%; top: 150px; transform: translateX(-50%); z-index: 3;
+    width: min(420px, calc(100% - 32px)); pointer-events: none;
+    background: rgba(20,16,12,.8); border-left: 3px solid var(--red); border-radius: 8px;
+    padding: 10px 12px; font-size: 13px; line-height: 1.4; opacity: 0; transition: opacity .3s;
+  }
+  #story.show { opacity: 1; }
+  #story b { display: block; color: var(--amber); font-size: 11px; letter-spacing: .12em; text-transform: uppercase; margin-bottom: 2px; }
+  #flash { position: fixed; inset: 0; z-index: 1; pointer-events: none; background: #c23b2e; opacity: 0; }
+  .pop {
+    position: fixed; z-index: 3; pointer-events: none; font-weight: 700; font-size: 15px;
+    color: var(--amber); text-shadow: 0 1px 2px rgba(0,0,0,.6); transform: translateX(-50%);
+  }
+  .pop.bell { color: #ffe08a; }
+  #summary { margin: 0 0 10px; font-size: 13px; line-height: 1.5; }
+  #summary b { color: var(--amber); }
+  .card ul { margin: 0; padding-left: 18px; font-size: 12px; line-height: 1.5; }
+  .card li.done { opacity: .55; text-decoration: line-through; }
+  .card details { margin-top: 8px; font-size: 12px; }
+  .card summary { cursor: pointer; letter-spacing: .1em; text-transform: uppercase; font-size: 11px; opacity: .8; pointer-events: auto; }
+  .tasks h2 { margin: 0 0 4px; font-size: 11px; letter-spacing: .14em; font-weight: 600; opacity: .75; }
 </style>
 </head>
 <body>
@@ -115,7 +139,11 @@
       <div class="brand">MU<span>SH</span></div>
       <div class="order" id="order-line">Nell · medicine · Village</div>
     </div>
-    <div class="mile" id="mile">0.0 mi · pin 0</div>
+    <div class="scorebox">
+      <div class="score" id="score">0</div>
+      <div class="streak" id="streak"></div>
+      <div class="mile" id="mile">0.0 mi · pin 0</div>
+    </div>
   </div>
   <div class="heat"><i id="heat"></i></div>
   <div class="dogs" id="dogs"></div>
@@ -123,6 +151,8 @@
   <div class="map" id="map"></div>
 </div>
 <div id="toasts"></div>
+<div id="story"></div>
+<div id="flash"></div>
 <div id="controls">
   <div>
     <button id="left">Haw</button>
@@ -138,7 +168,12 @@
   <div class="card">
     <h1>MU<span>SH</span></h1>
     <p id="over-copy">The line sat. Pin holds.</p>
-    <div class="row">
+    <div id="summary"></div>
+    <div class="tasks">
+      <h2 id="tasks-head">Trail tasks</h2>
+      <ul id="tasks"></ul>
+    </div>
+    <div class="row" style="margin-top:12px">
       <button id="callback">Call the dog back</button>
       <button id="again" class="primary">Mush from pin</button>
     </div>
@@ -146,11 +181,14 @@
       <h2>STUB shelf · never charged</h2>
       <div class="grid" id="stubs"></div>
     </div>
+    <details><summary>Trail journal</summary><ul id="journal"></ul></details>
+    <details><summary>Kennel</summary><ul id="kennel"></ul></details>
     <div class="hint">Arrows or swipe. Up jumps the wave. Down slides. Space throws a biscuit. Dogs sit. They do not die.</div>
   </div>
 </div>
 <script src="config.js"></script>
 <script src="economy.js"></script>
+<script src="progress.js"></script>
 <script src="orders.js"></script>
 <script src="three.min.js"></script>
 <script>
@@ -163,14 +201,22 @@ const CAMPS = [
   { name: "Village", mile: 320 }
 ];
 const ROSTER = [
-  { name: "Red", job: "lead", color: 0xd7c4a8, coat: 0xc23b2e, jump: 1.25, short: false },
-  { name: "Hinge", job: "wheel", color: 0x8d6b52, coat: 0, jump: 1.05, short: false },
-  { name: "Pip", job: "swing", color: 0xf0e6d4, coat: 0, jump: 0.62, short: true },
-  { name: "Nook", job: "team", color: 0x6e5344, coat: 0, jump: 1.15, short: false },
-  { name: "Sable", job: "swing", color: 0xc4a484, coat: 0x2f3d44, jump: 1.1, short: false },
-  { name: "Drum", job: "wheel", color: 0x4e342e, coat: 0, jump: 0.95, short: false },
-  { name: "Lark", job: "team", color: 0xb08968, coat: 0, jump: 1.2, short: false },
-  { name: "Boon", job: "team", color: 0xefe6dc, coat: 0xe39a3c, jump: 1.05, short: false }
+  { name: "Red", job: "lead", color: 0xd7c4a8, coat: 0xc23b2e, jump: 1.25, short: false, bio: "Knows every trail by smell and ignores you politely." },
+  { name: "Hinge", job: "wheel", color: 0x8d6b52, coat: 0, jump: 1.05, short: false, bio: "Built like a woodstove. Never in a hurry, never late." },
+  { name: "Pip", job: "swing", color: 0xf0e6d4, coat: 0, jump: 0.62, short: true, bio: "Too short for logs. Lands in the basket like it was the plan." },
+  { name: "Nook", job: "team", color: 0x6e5344, coat: 0, jump: 1.15, short: false, bio: "Steals mittens and gives them back warmer." },
+  { name: "Sable", job: "swing", color: 0xc4a484, coat: 0x2f3d44, jump: 1.1, short: false, bio: "Quiet, quick, always watching the treeline." },
+  { name: "Drum", job: "wheel", color: 0x4e342e, coat: 0, jump: 0.95, short: false, bio: "Howls at every camp. Every single one." },
+  { name: "Lark", job: "team", color: 0xb08968, coat: 0, jump: 1.2, short: false, bio: "Jumps before you call it, and is usually right." },
+  { name: "Boon", job: "team", color: 0xefe6dc, coat: 0xe39a3c, jump: 1.05, short: false, bio: "The youngest. Loves everyone on the trail." }
+];
+const STORY = [
+  { camp: "Yard", speaker: "The General", text: "Six camps, one trail, and the longest night is coming. Keep the lamps lit and the dogs fed, Wren. Red knows the way. You're learning it." },
+  { camp: "River Ice", speaker: "The kennel keeper", text: "Ice sings under the runners out here. Listen to it and you'll hear the soft spots before you find them." },
+  { camp: "Spruce Cut", speaker: "Cabin Hede", text: "Hede presses a spare lamp wick into your mitt. \"For the Night Lamp. It's been flickering all week.\"" },
+  { camp: "Blowout Ridge", speaker: "Trapper Ivar", text: "\"The ridge shoves. Don't fight it. Lean into it, and keep your eyes on the lead dog.\"" },
+  { camp: "Night Lamp", speaker: "Nurse Odile", text: "She lights Hede's wick and the whole trail behind you glows. \"Now they'll see you coming.\"" },
+  { camp: "Village", speaker: "Grandma Nell", text: "Nell opens the chest and laughs. \"Took you long enough, Wren. Same time next week?\" The trail loops. The orders keep coming." }
 ];
 const SAVE = "mush-pin-v1";
 const QUEUE = "mush-queue-v1";
@@ -694,6 +740,8 @@ function useStub(id) {
   if (id === "biscuit-pouch") {
     dogObjs.forEach((d, i) => { if (i < dogsUnlocked) d.hunger = Math.min(d.hunger, MushEconomy.POUCH_HUNGER); });
     pouchLeft = MushEconomy.POUCH_MILES;
+    bag = MushEconomy.BAG_MAX;
+    paintBag();
     toast("Biscuit pouch · STUB. The line is fed for " + MushEconomy.POUCH_MILES + " miles.");
   } else if (id === "red-coat") {
     stubState.coat = true;
@@ -734,6 +782,205 @@ function useStub(id) {
   });
 }
 
+// ---- Game loop: score, trail tasks, pickups, pacing, story, feedback ----
+// Design doc "Mush game design" (2026-12-21); checked by fun gates F1-F10.
+// Progress lives on this device only (localStorage). Nothing here is sold,
+// nothing expires, and nothing is sent anywhere.
+const PROG_KEY = "mush-progress-v1";
+let prog = (() => {
+  try { return MushProgress.normalize(JSON.parse(localStorage.getItem(PROG_KEY))); }
+  catch (e) { return MushProgress.fresh(); }
+})();
+const saveProg = () => localStorage.setItem(PROG_KEY, JSON.stringify(prog));
+let runStats = MushProgress.newRun();
+let bag = MushEconomy.BAG_MAX;
+let runId = 1;
+let runClock = 0;
+let phase = "rest";
+let waveLeft = 0;
+let pickupIn = 1.2;
+let shake = 0;
+let storyT = 0;
+let emptyBagAt = -9;
+const spawnLog = [];
+const noticeLog = [];
+const pops = [];
+const storyEl = document.getElementById("story");
+const flashEl = document.getElementById("flash");
+let flashShown = "0";
+
+function notice(n) {
+  noticeLog.push(n);
+  if (noticeLog.length > 200) noticeLog.shift();
+  toast(n.text);
+  if (n.kind === "rank") showBanner("Rank up", MushProgress.rankName(prog.rank) + ". Score x" + MushProgress.mult(prog.rank) + ". New trail tasks are on the card.");
+}
+function notices(list) {
+  if (!list || !list.length) return;
+  list.forEach(notice);
+  saveProg();
+}
+function showBanner(title, text) {
+  storyEl.textContent = "";
+  const b = document.createElement("b");
+  b.textContent = title;
+  storyEl.appendChild(b);
+  storyEl.appendChild(document.createTextNode(text));
+  storyEl.classList.add("show");
+  storyT = MushEconomy.STORY_SECONDS;
+}
+function storyBeat(campName) {
+  if (!MushProgress.addJournal(prog, campName)) return;
+  const beat = STORY.find((s) => s.camp === campName);
+  if (beat) showBanner(beat.speaker, beat.text);
+  saveProg();
+}
+function pop(text, cls) {
+  const el = document.createElement("div");
+  el.className = "pop" + (cls ? " " + cls : "");
+  el.textContent = text;
+  el.style.left = (50 + laneX * 9) + "%";
+  el.style.top = "58%";
+  document.body.appendChild(el);
+  pops.push({ el, t: 0.8 });
+  while (pops.length > MushEconomy.POP_MAX) pops.shift().el.remove();
+}
+function hitFx() {
+  shake = MushEconomy.SHAKE;
+}
+function paintBag() {
+  document.getElementById("biscuit").textContent = "Biscuit · " + bag;
+}
+
+// Pickups: sled bells (points, tasks) and biscuit tins (refill the bag).
+const PICKUP_PARTS = {
+  bell: { geo: new THREE.TorusGeometry(0.16, 0.06, 8, 16), mat: new THREE.MeshStandardMaterial({ color: 0xe8c547, metalness: 0.6, roughness: 0.3, emissive: 0x3a2a00 }), y: 0.6 },
+  tin: { geo: new THREE.CylinderGeometry(0.2, 0.2, 0.26, 12), mat: new THREE.MeshStandardMaterial({ color: 0xc23b2e, roughness: 0.4, emissive: 0x2a0806 }), y: 0.2 }
+};
+const pickups = [];
+for (let i = 0; i < 16; i++) {
+  const g = new THREE.Group();
+  g.visible = false;
+  scene.add(g);
+  pickups.push({ mesh: g, kind: "bell", live: false });
+}
+function spawnPickup(kind, laneIdx, z) {
+  const slot = pickups.find((k) => !k.live);
+  if (!slot) return null;
+  while (slot.mesh.children.length) slot.mesh.remove(slot.mesh.children[0]);
+  const part = PICKUP_PARTS[kind] || PICKUP_PARTS.bell;
+  const m = new THREE.Mesh(part.geo, part.mat);
+  m.position.y = part.y;
+  m.castShadow = true;
+  slot.mesh.add(m);
+  slot.kind = kind;
+  slot.mesh.position.set(Math.max(-1, Math.min(1, Math.round(laneIdx))) * 1.7, 0, z);
+  slot.mesh.visible = true;
+  slot.live = true;
+  return slot;
+}
+function bellLine(n) {
+  const l = Math.floor(Math.random() * 3) - 1;
+  for (let i = 0; i < n; i++) spawnPickup("bell", l, -42 - i * 1.6);
+  return l;
+}
+// A rest block: no obstacles, a line of bells, sometimes a biscuit tin.
+function restBlock() {
+  const l = bellLine(4);
+  if (Math.random() < 0.8 || bag <= 3) spawnPickup("tin", l === 1 ? -1 : l + 1, -46);
+}
+function collect(k) {
+  k.live = false;
+  k.mesh.visible = false;
+  if (k.kind === "tin") {
+    bag = Math.min(MushEconomy.BAG_MAX, bag + MushEconomy.BAG_TIN);
+    heat = Math.min(1, heat + MushEconomy.TIN_HEAT);
+    paintBag();
+    pop("+" + MushEconomy.BAG_TIN + " biscuits", "bell");
+    notices(MushProgress.onTin(prog, runStats));
+  } else {
+    const r = MushProgress.onBell(prog, runStats);
+    pop("+" + r.points, "bell");
+    notices(r.notices);
+  }
+}
+// Pacing: warm-up, then waves of WAVE_MIN..WAVE_MAX obstacles with a rest block
+// between them. Speed still climbs through the run, so waves come faster.
+function warmUp() {
+  phase = "rest";
+  waveLeft = 0;
+  spawnIn = MushEconomy.WARMUP;
+  pickupIn = 1.2;
+}
+function director(dt) {
+  spawnIn -= dt;
+  if (spawnIn <= 0) {
+    const gap = Math.max(0.7, 1.45 - speed / 40);
+    if (phase !== "wave" || waveLeft <= 0) {
+      phase = "wave";
+      waveLeft = MushEconomy.WAVE_MIN + Math.floor(Math.random() * (MushEconomy.WAVE_MAX - MushEconomy.WAVE_MIN + 1));
+    }
+    spawn();
+    waveLeft -= 1;
+    if (waveLeft <= 0) {
+      phase = "rest";
+      spawnIn = MushEconomy.REST;
+      restBlock();
+    } else spawnIn = gap;
+  }
+  pickupIn -= dt;
+  if (pickupIn <= 0) {
+    bellLine(3);
+    pickupIn = 5 + Math.random() * 3;
+  }
+}
+function newRunState() {
+  runStats = MushProgress.newRun();
+  bag = MushEconomy.BAG_MAX;
+  runId += 1;
+  runClock = 0;
+  pickups.forEach((k) => { k.live = false; k.mesh.visible = false; });
+  warmUp();
+  paintBag();
+}
+function renderCard(isBest) {
+  const sum = document.getElementById("summary");
+  sum.textContent = "";
+  const line1 = document.createElement("div");
+  const sc = document.createElement("b");
+  sc.textContent = String(Math.floor(runStats.score));
+  line1.append("Score ", sc, " · Best " + Math.floor(prog.best) + (isBest ? " · new best" : ""));
+  const line2 = document.createElement("div");
+  line2.textContent = runStats.bells + (runStats.bells === 1 ? " bell" : " bells") + " · best streak " + runStats.bestStreak +
+    " · " + MushProgress.rankName(prog.rank) + ", score x" + MushProgress.mult(prog.rank);
+  sum.append(line1, line2);
+  document.getElementById("tasks-head").textContent = "Trail tasks · finish all 3 to rank up";
+  const tasks = document.getElementById("tasks");
+  tasks.textContent = "";
+  prog.tasks.forEach((t) => {
+    const li = document.createElement("li");
+    li.textContent = MushProgress.taskText(t) + " · " + Math.floor(t.count) + "/" + t.target;
+    if (t.done) li.className = "done";
+    tasks.appendChild(li);
+  });
+  const journal = document.getElementById("journal");
+  journal.textContent = "";
+  prog.journal.forEach((camp) => {
+    const beat = STORY.find((s) => s.camp === camp);
+    if (!beat) return;
+    const li = document.createElement("li");
+    li.textContent = camp + " · " + beat.speaker + ": " + beat.text;
+    journal.appendChild(li);
+  });
+  const kennel = document.getElementById("kennel");
+  kennel.textContent = "";
+  ROSTER.forEach((d, i) => {
+    const li = document.createElement("li");
+    li.textContent = d.name + " · " + d.job + " · " + d.bio + (i < dogsUnlocked ? "" : " (joins at a later camp)");
+    kennel.appendChild(li);
+  });
+}
+
 function fail(reason) {
   if (!alive) return;
   alive = false;
@@ -748,6 +995,9 @@ function fail(reason) {
   pendingFail = { campName: campName, mile: mile };
   if (left <= 0) commitFail();
   persist();
+  const isBest = MushProgress.endRun(prog, runStats);
+  saveProg();
+  renderCard(isBest);
   const cb = document.getElementById("callback");
   cb.style.display = left > 0 ? "" : "none";
   cb.textContent = "Call the dog back · " + left + " left";
@@ -781,7 +1031,10 @@ function callBack() {
   jumping = 0;
   sliding = 0;
   alive = true;
-  spawnIn = MushEconomy.CONTINUE_GRACE;
+  runStats.streak = 0;
+  warmUp();
+  spawnIn = Math.max(MushEconomy.CONTINUE_GRACE, MushEconomy.WARMUP);
+  pickups.forEach((k) => { k.live = false; k.mesh.visible = false; });
   dogObjs.forEach((d, i) => {
     d.sat = false;
     d.hunger = MushEconomy.CONTINUE_HUNGER;
@@ -814,6 +1067,7 @@ function resetRun() {
     d.mesh.visible = i < dogsUnlocked;
   });
   obstacles.forEach((o) => { o.live = false; o.mesh.visible = false; });
+  newRunState();
   document.getElementById("overlay").classList.remove("show");
   persist();
   toast("Mush. Feed the ears. Hold the line.");
@@ -831,6 +1085,12 @@ function plantCamp(camp) {
   const slot = campIndex(MushOrders.cycleMile(camp.mile));
   const want = MushEconomy.CAMP_DOGS[Math.min(slot, MushEconomy.CAMP_DOGS.length - 1)];
   while (dogsUnlocked < want) hitch();
+  bag = Math.min(MushEconomy.BAG_MAX, bag + MushEconomy.BAG_CAMP);
+  if (alive) heat = Math.min(1, heat + MushEconomy.CAMP_HEAT);
+  paintBag();
+  notices(MushProgress.onCamp(prog, runStats));
+  if (planted.delivered) notices(MushProgress.onDeliver(prog));
+  storyBeat(camp.name);
   persist();
 }
 function throwBiscuit() {
@@ -840,10 +1100,18 @@ function throwBiscuit() {
     .filter((x) => x.i < dogsUnlocked && !x.d.sat)
     .sort((a, b) => b.d.hunger - a.d.hunger)[0];
   if (!hungry) return;
+  if (bag <= 0) {
+    if (runClock - emptyBagAt > 1.5) { emptyBagAt = runClock; toast("The bag is empty. Grab a biscuit tin."); }
+    return;
+  }
+  bag -= 1;
+  paintBag();
+  const wasHungry = hungry.d.hunger > 0.6;
   hungry.d.hunger = 0.05;
   heat = Math.min(1, heat + 0.16);
   const air = jumping > 0;
   toast(air ? hungry.d.spec.name + " leapt and caught it" : hungry.d.spec.name + " caught it");
+  notices(MushProgress.onFeed(prog, wasHungry));
   renderDogs();
 }
 function wrongSlot(i) {
@@ -857,7 +1125,7 @@ function hitch() {
   dogObjs[dogsUnlocked - 1].lookClock = 0;
   persist();
   dogObjs[dogsUnlocked - 1].mesh.visible = true;
-  toast(spec.name + " hitched · " + spec.job);
+  toast(spec.name + " hitched · " + spec.job + ". " + spec.bio);
   renderDogs();
 }
 // One geometry and one material per obstacle kind, shared by every slot, so a
@@ -889,8 +1157,18 @@ function spawn() {
   slot.mesh.visible = true;
   slot.live = true;
   slot.judged = false;
+  spawnLog.push({ run: runId, t: runClock, kind: "obstacle" });
+  if (spawnLog.length > 400) spawnLog.shift();
 }
 
+// Jump buffer: a jump pressed in the last 0.2 s of the one before still counts,
+// so back-to-back logs feel fair instead of eating the second press.
+let jumpQueued = 0;
+function tryJump() {
+  if (!alive) return;
+  if (jumping <= 0) jumping = 0.02;
+  else if (jumping > 0.42) jumpQueued = 0.2;
+}
 addEventListener("keydown", (e) => {
   const k = e.key.toLowerCase();
   keys[k] = true;
@@ -903,14 +1181,14 @@ addEventListener("keydown", (e) => {
   steered = true;
   if (k === "arrowleft" || k === "a") lane = Math.max(-1, lane - 1);
   if (k === "arrowright" || k === "d") lane = Math.min(1, lane + 1);
-  if ((k === "arrowup" || k === "w") && jumping <= 0) jumping = 0.02;
+  if (k === "arrowup" || k === "w") tryJump();
   if (k === "arrowdown" || k === "s") sliding = 0.45;
   if (k === " ") throwBiscuit();
 });
 addEventListener("keyup", (e) => { keys[e.key.toLowerCase()] = false; });
 document.getElementById("left").onclick = () => { steered = true; lane = Math.max(-1, lane - 1); };
 document.getElementById("right").onclick = () => { steered = true; lane = Math.min(1, lane + 1); };
-document.getElementById("jump").onclick = () => { steered = true; if (jumping <= 0 && alive) jumping = 0.02; };
+document.getElementById("jump").onclick = () => { steered = true; tryJump(); };
 document.getElementById("slide").onclick = () => { steered = true; sliding = 0.45; };
 document.getElementById("biscuit").onclick = throwBiscuit;
 document.getElementById("again").onclick = resetRun;
@@ -926,13 +1204,16 @@ renderer.domElement.addEventListener("touchend", (e) => {
   const dx = e.changedTouches[0].clientX - touchX;
   const dy = e.changedTouches[0].clientY - touchY;
   if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 24) { steered = true; lane = dx < 0 ? Math.max(-1, lane - 1) : Math.min(1, lane + 1); }
-  else if (dy < -24 && jumping <= 0 && alive) { steered = true; jumping = 0.02; }
+  else if (dy < -24 && alive) { steered = true; tryJump(); }
   else if (dy > 24) { steered = true; sliding = 0.45; }
 }, { passive: true });
 
 const hudMile = document.getElementById("mile");
 const hudHeat = document.getElementById("heat");
 let hudMileText = "", hudHeatW = "", hudEarsKey = "", mapAt = 0;
+const hudScore = document.getElementById("score");
+const hudStreak = document.getElementById("streak");
+let hudScoreText = "", hudStreakText = "";
 function tick(now) {
   const dt = Math.min(0.033, (now - last) / 1000);
   last = now;
@@ -940,21 +1221,19 @@ function tick(now) {
   if (alive) {
     speed = Math.min(26, speed + dt * 0.35);
     const pull = dogObjs.filter((d, i) => i < dogsUnlocked && !d.sat).length / Math.max(2, dogsUnlocked);
-    const mile0 = mile;
-    mile += dt * speed * 0.08 * (0.55 + pull);
-    pouchLeft = Math.max(0, pouchLeft - (mile - mile0));
-    heat -= dt * b.drain * (1 + speed / 40) * drainMult();
+    const dm = dt * speed * 0.08 * (0.55 + pull);
+    mile += dm;
+    runClock += dt;
+    pouchLeft = Math.max(0, pouchLeft - dm);
+    notices(MushProgress.onMiles(prog, runStats, dm));
+    heat -= dt * b.drain * MushEconomy.COLD_MULT * (1 + speed / 40) * drainMult();
     const weights = MushOrders.weights(run);
     wind = b.name === "Blowout Ridge" ? Math.sin(now / 400) * weights.wind : 0;
     if (wind > weights.gust && Math.random() < dt * 0.8) lane = Math.max(-1, Math.min(1, lane + (Math.random() < 0.5 ? -1 : 1)));
-    spawnIn -= dt;
-    if (spawnIn <= 0) {
-      spawn();
-      spawnIn = Math.max(0.7, 1.45 - speed / 40);
-    }
+    director(dt);
     dogObjs.forEach((d, i) => {
       if (i >= dogsUnlocked || d.sat) return;
-      if (pouchLeft <= 0) d.hunger = Math.min(1, d.hunger + dt * 0.07 * hungerMult());
+      if (pouchLeft <= 0) d.hunger = Math.min(1, d.hunger + dt * MushEconomy.HUNGER_RATE * hungerMult());
       if (d.hunger > 0.9) heat -= dt * 0.04;
     });
     if (heat <= 0) {
@@ -985,6 +1264,10 @@ function tick(now) {
     const k = Math.sin(Math.min(jumping, 0.62) / 0.62 * Math.PI);
     sled.position.y = k * 0.85;
     if (jumping > 0.62) jumping = 0;
+  }
+  if (jumpQueued > 0) {
+    jumpQueued = Math.max(0, jumpQueued - dt);
+    if (jumping <= 0 && alive) { jumping = 0.02; jumpQueued = 0; }
   }
   if (sliding > 0) {
     sliding -= dt;
@@ -1036,11 +1319,20 @@ function tick(now) {
         o.live = false;
         o.mesh.visible = false;
         heat -= 0.22;
+        MushProgress.onHit(runStats);
+        hitFx();
         toast(o.kind === "branch" ? "Branch. Slide." : "The wave missed.");
         if (heat <= 0) fail("Cold stopped the sled.");
-      } else if (o.kind === "log") {
-        const short = dogObjs.find((d, i) => i < dogsUnlocked && d.spec.short && !d.sat);
-        if (short && jumping < 0.34) toast("Pip landed in the basket");
+      } else {
+        const r = MushProgress.onClear(prog, runStats, o.kind);
+        const sm = MushProgress.streakMult(runStats.streak);
+        pop("+" + r.points + (sm > 1 ? " · streak x" + sm : ""));
+        if (runStats.streak % 3 === 0) { heat = Math.min(1, heat + MushEconomy.STREAK_HEAT); pop("Line warms up", "bell"); }
+        notices(r.notices);
+        if (o.kind === "log") {
+          const short = dogObjs.find((d, i) => i < dogsUnlocked && d.spec.short && !d.sat);
+          if (short && jumping < 0.34) toast("Pip landed in the basket");
+        }
       }
     }
     if (o.mesh.position.z > 6) {
@@ -1048,6 +1340,24 @@ function tick(now) {
       o.mesh.visible = false;
     }
   });
+  pickups.forEach((k) => {
+    if (!k.live) return;
+    k.mesh.position.z += dt * speed;
+    k.mesh.rotation.y += dt * 3;
+    if (alive && Math.abs(k.mesh.position.z) < 0.7 && Math.abs(k.mesh.position.x - laneX) < 0.95) collect(k);
+    else if (k.mesh.position.z > 6) { k.live = false; k.mesh.visible = false; }
+  });
+  for (let i = pops.length - 1; i >= 0; i--) {
+    const pp = pops[i];
+    pp.t -= dt;
+    if (pp.t <= 0) { pp.el.remove(); pops.splice(i, 1); continue; }
+    pp.el.style.transform = "translate(-50%, " + Math.round(-(0.8 - pp.t) * 70) + "px)";
+    pp.el.style.opacity = String(Math.min(1, pp.t * 2.5));
+  }
+  if (storyT > 0) {
+    storyT -= dt;
+    if (storyT <= 0) { storyT = 0; storyEl.classList.remove("show"); storyEl.textContent = ""; }
+  }
   trees.forEach((t) => {
     t.position.z += dt * speed;
     if (t.position.z > 8) t.position.z -= 28 * 3.1;
@@ -1068,8 +1378,23 @@ function tick(now) {
   for (let i = 0; i < dogsUnlocked; i++) earsKey += dogObjs[i].sat ? "s" : dogObjs[i].hunger > 0.72 ? "h" : ".";
   if (earsKey !== hudEarsKey) { hudEarsKey = earsKey; renderDogs(); }
   if (now - mapAt > 200) { mapAt = now; renderMap(); }
+  const scoreText = String(Math.floor(runStats.score));
+  if (scoreText !== hudScoreText) { hudScoreText = scoreText; hudScore.textContent = scoreText; }
+  const sm = MushProgress.streakMult(runStats.streak);
+  const streakText = runStats.streak >= 2 ? "streak " + runStats.streak + (sm > 1 ? " · x" + sm : "") : "";
+  if (streakText !== hudStreakText) { hudStreakText = streakText; hudStreak.textContent = streakText; }
+  let sx = 0, sy = 0;
+  if (shake > 0) {
+    shake = Math.max(0, shake - dt);
+    const k = shake / MushEconomy.SHAKE;
+    sx = (Math.random() - 0.5) * 0.35 * k;
+    sy = (Math.random() - 0.5) * 0.22 * k;
+  }
+  const flash = shake > 0 ? (shake / MushEconomy.SHAKE * 0.28).toFixed(2) : "0";
+  if (flash !== flashShown) { flashShown = flash; flashEl.style.opacity = flash; }
   camera.position.x += (laneX * 0.35 - camera.position.x) * 0.08;
-  camera.lookAt(laneX, 0.8, -6);
+  camera.position.y = 3.4 + sy;
+  camera.lookAt(laneX + sx, 0.8, -6);
   renderer.render(scene, camera);
   requestAnimationFrame(tick);
 }
@@ -1092,6 +1417,9 @@ applyBiome();
 paintCoats();
 boot.texts.forEach(toast);
 toast("Red is already pulling. Feed the ears.");
+warmUp();
+paintBag();
+storyBeat("Yard");
 deviceId();
 requestAnimationFrame(tick);
 pullRemote();

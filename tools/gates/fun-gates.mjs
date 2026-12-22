@@ -69,7 +69,7 @@ export const FUN_GATES = [
     await p.click("#again");
     await p.advance(200);
     await quietTrail(p);
-    const doneToasts = () => p.ev(`noticeLog.filter((n) => n.kind === "task").length`);
+    const doneToasts = () => p.ev(`noticeLog.filter((n) => n.kind === "task" && /logs/.test(n.text)).length`);
     const t0 = await doneToasts();
     for (let i = 0; i < 8; i++) { await place(p, "log"); await p.key("ArrowUp"); await p.advance(1200); await keepWarm(p); }
     const oneDone = await p.ev(`prog.tasks[0].done`);
@@ -80,9 +80,10 @@ export const FUN_GATES = [
     for (let i = 0; i < 20; i++) { await p.advance(1000); await keepWarm(p); if (await p.ev("prog.rank") > rankBefore) break; }
     const r = await p.ev(`({ rank: prog.rank, ids: prog.tasks.map((t) => t.id), saved: (JSON.parse(localStorage.getItem("mush-progress-v1") || "{}").rank) })`);
     const rankToasts = await p.ev(`noticeLog.filter((n) => n.kind === "rank").length`);
+    const allDone = await p.ev(`noticeLog.filter((n) => n.kind === "task").length`);
     const newSet = r.ids.length === 3 && r.ids.join() !== first.join();
-    const pass = first.length === 3 && shown === 3 && oneDone === true && toastsAfterJumps === 1 && r.rank === 1 && r.saved === 1 && newSet && rankToasts === 1;
-    return { pass, detail: `first set ${first.join(", ")}; card shows ${shown} tasks; 8 log jumps finished task 1: ${oneDone}, with ${toastsAfterJumps} done toast (want 1); full set: rank ${rankBefore} -> ${r.rank}, saved rank ${r.saved}, ${rankToasts} rank-up toast, new set ${r.ids.join(", ")}` };
+    const pass = first.length === 3 && shown === 3 && oneDone === true && toastsAfterJumps === 1 && allDone === 3 && r.rank === 1 && r.saved === 1 && newSet && rankToasts === 1;
+    return { pass, detail: `first set ${first.join(", ")}; card shows ${shown} tasks; 8 log jumps finished task 1: ${oneDone}, with ${toastsAfterJumps} done notice for it (want 1); ${allDone} task notices in all (want 3, one each); full set: rank ${rankBefore} -> ${r.rank}, saved rank ${r.saved}, ${rankToasts} rank-up toast, new set ${r.ids.join(", ")}` };
   } },
   { id: "F4", name: "Pacing: 3 s warm-up, waves of at most 7, rest blocks", async run(p) {
     const miss = await need(p, ["spawnLog", "runClock"]);
@@ -107,10 +108,10 @@ export const FUN_GATES = [
     const miss = await need(p, ["spawnPickup", "pickups", "bag", "runStats"]);
     if (miss.length) return { pass: false, detail: "not built: " + miss.join(", ") };
     await quietTrail(p);
-    const s0 = await p.ev(`({ bells: runStats.bells, score: runStats.score })`);
+    const s0 = await p.ev(`({ bells: runStats.bells, pts: runStats.bellPoints })`);
     await p.ev(`spawnPickup("bell", lane, -2.5)`);
     await p.advance(1000);
-    const s1 = await p.ev(`({ bells: runStats.bells, score: runStats.score, live: pickups.filter((k) => k.live).length })`);
+    const s1 = await p.ev(`({ bells: runStats.bells, pts: runStats.bellPoints, live: pickups.filter((k) => k.live).length })`);
     await p.ev(`spawnPickup("bell", lane === 1 ? -1 : 1, -2.5)`);
     await p.advance(1000);
     const s2 = await p.ev(`({ bells: runStats.bells })`);
@@ -118,9 +119,9 @@ export const FUN_GATES = [
     await p.ev(`spawnPickup("tin", lane, -2.5)`);
     await p.advance(1000);
     const b = await p.ev("bag");
-    const bellPts = s1.score - s0.score;
-    const pass = s1.bells - s0.bells === 1 && bellPts >= 10 && bellPts < 11.5 && s1.live === 0 && s2.bells === s1.bells && b === 4;
-    return { pass, detail: `own-lane bell: +${s1.bells - s0.bells} bell, +${bellPts.toFixed(1)} score (10 for the bell plus miles), ${s1.live} still live; other-lane bell: +${s2.bells - s1.bells}; tin: bag 2 -> ${b} (want 4)` };
+    const bellPts = s1.pts - s0.pts;
+    const pass = s1.bells - s0.bells === 1 && bellPts === 10 && s1.live === 0 && s2.bells === s1.bells && b === 4;
+    return { pass, detail: `own-lane bell: +${s1.bells - s0.bells} bell, +${bellPts} bell points (want 10 at rank 0), ${s1.live} still live; other-lane bell: +${s2.bells - s1.bells}; tin: bag 2 -> ${b} (want 4)` };
   } },
   { id: "F6", name: "Story: each camp's beat shows once, the sled keeps moving, journal lists all 6", async run(p) {
     const miss = await need(p, ["prog", "STORY"]);

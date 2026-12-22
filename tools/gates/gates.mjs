@@ -10,6 +10,7 @@
 //   restart work clean, 8 steady frame rate, 11 plays fine on a phone with touch.
 
 import { FUN_GATES } from "./fun-gates.mjs";
+import { SHIP_GATES } from "./ship-gates.mjs";
 
 const PAYMENT = /stripe|paypal|braintree|squareup|checkout|payment|billing|\/charge/i;
 
@@ -242,5 +243,6 @@ export const GATES = [
     return { pass: bad.length === 0 && layoutOk, detail: `${Object.keys(got).length - bad.length}/${Object.keys(got).length} touch inputs worked` + (bad.length ? ` (no response: ${bad.join(", ")})` : "") + `; ${layout}` };
   } },
   ...FUN_GATES,
+  ...SHIP_GATES,
   { id: 12, owner: "Brandyn" }
 ];

@@ -70,6 +70,10 @@ async function open(browser, origin, opts) {
   // let module scripts and GLB fetches settle (network is real time)
   await page.waitForLoadState("networkidle").catch(() => {});
   await page.clock.runFor(500);
+  if (!opts.noAutoStart) {
+    await page.evaluate(() => { const s = document.getElementById("start"), t = document.getElementById("title"); if (s && t && t.classList.contains("show")) s.click(); });
+    await page.clock.runFor(100);
+  }
   return {
     ev: (expr) => page.evaluate(expr),
     click: (sel) => page.$eval(sel, (el) => el.click()),

@@ -53,7 +53,7 @@ for (const g of GATES) {
   try {
     page = await app.open(g.open);
     const readSource = (f) => { const file = path.join(repo, "mush", f); return fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null; };
-    const r = await g.run(page, { models: st.models, engine: engine.name, readSource });
+    const r = await g.run(page, { models: st.models, engine: engine.name, readSource, open: (o) => app.open(o) });
     const errs = page.errors();
     const net = classifyNet(page.net());
     const status = r.skip ? "SKIPPED" : r.pass && errs.length === 0 && net.payment === 0 ? "PASS" : "FAIL";

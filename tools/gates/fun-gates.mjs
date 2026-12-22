@@ -149,8 +149,9 @@ export const FUN_GATES = [
     const again = await story();
     const journal2 = await p.ev("prog.journal.length");
     const cardList = await (async () => { await failNow(p); return p.ev(`document.querySelectorAll("#journal li").length`); })();
-    const pass = seen.every(Boolean) && moving && journal === 6 && journal2 === 6 && again.trim() === "" && cardList === 6;
-    return { pass, detail: `beats shown with the right speaker: ${seen.map((v) => (v ? "y" : "n")).join(" ")} (Yard, then 5 camps); sled kept moving during beats: ${moving}; journal ${journal} (want 6); second River Ice: banner "${again.trim().slice(0, 40)}", journal ${journal2}; card journal shows ${cardList}` };
+    // Loop 2 has chapter 2 beats (gate F13); chapter 1 beats never repeat.
+    const pass = seen.every(Boolean) && moving && journal === 6 && journal2 === 7 && again.indexOf("Ice sings") === -1 && cardList === journal2;
+    return { pass, detail: `beats shown with the right speaker: ${seen.map((v) => (v ? "y" : "n")).join(" ")} (Yard, then 5 camps); sled kept moving during beats: ${moving}; journal ${journal} (want 6); second River Ice: chapter 1 beat repeated ${again.indexOf("Ice sings") !== -1}, journal ${journal2} (want 7 with chapter 2); card journal shows ${cardList}` };
   } },
   { id: "F7", name: "Feedback: a hit shakes and settles in 0.6 s; pop-ups never pile past 12", async run(p) {
     const miss = await need(p, ["shake"]);

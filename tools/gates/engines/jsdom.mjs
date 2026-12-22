@@ -61,7 +61,16 @@ async function open(html, opts) {
       w.XMLHttpRequest.prototype.send = function () {};
       const ctx2d = new Proxy({}, { get: (t, k) => (k in t ? t[k] : () => ({ width: 0 })), set: (t, k, v) => { t[k] = v; return true; } });
       w.HTMLCanvasElement.prototype.getContext = function () { return ctx2d; };
+      if (opts.noStorage) {
+        // A sandboxed frame or strict privacy mode: any storage access throws.
+        Object.defineProperty(w, "localStorage", { get() { throw new w.DOMException("The operation is insecure.", "SecurityError"); } });
+      }
       w.__GATES_STUB_RENDERER__ = () => {
+        if (opts.noWebGL) {
+          // A browser with WebGL off: three.js throws when the renderer is made.
+          w.THREE.WebGLRenderer = class { constructor() { throw new Error("Error creating WebGL context."); } };
+          return;
+        }
         w.THREE.WebGLRenderer = class {
           constructor() { this.domElement = w.document.createElement("canvas"); this.shadowMap = {}; }
           setPixelRatio() {} setSize() {} setClearColor() {} render() { frames++; }
@@ -81,6 +90,13 @@ async function open(html, opts) {
     }
   };
   await advance(100);
+  // The game opens on its title screen; every gate except the title checks
+  // starts from a running sled, as a player who pressed Mush would.
+  if (!opts.noAutoStart) {
+    const start = w.document.getElementById("start");
+    const title = w.document.getElementById("title");
+    if (start && title && title.classList.contains("show")) { start.click(); await advance(100); }
+  }
   return {
     ev: async (expr) => { try { return JSON.parse(JSON.stringify(w.eval(expr)) ?? "null"); } catch (e) { errors.push("eval " + expr + ": " + e.message); throw e; } },
     click: async (sel) => { const el = w.document.querySelector(sel); if (!el) throw new Error("no element " + sel); el.click(); },

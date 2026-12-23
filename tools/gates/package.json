@@ -1,0 +1,13 @@
+{
+  "name": "mush-gate-harness",
+  "private": true,
+  "description": "Local only. Runs the MUSH gate checks (1 to 11; Gate 12 is Brandyn's) against a staged copy of mush/. Not part of the Docker image.",
+  "type": "module",
+  "dependencies": {
+    "jsdom": "26.1.0",
+    "three": "0.160.0"
+  },
+  "optionalDependencies": {
+    "playwright": "1.66.1"
+  }
+}

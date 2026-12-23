@@ -118,6 +118,8 @@ async function setupDogs() {
     dog.mesh.add(wrap);
     const rig = actionsFor(raw, gltf.animations);
     rig.phase = Math.random() * 2;
+    rig.head = raw.getObjectByName("Head");
+    rig.neck = raw.getObjectByName("Neck3");
     dogRigs[i] = rig;
     play(rig, "Gallop", 0);
     if (rig.actions.Gallop) rig.actions.Gallop.time = rig.phase;
@@ -192,6 +194,8 @@ async function setupLamps() {
 }
 
 const MushModels = {
+  // True once dog i wears the GLB husky (its primitive body is hidden).
+  dogRigged(i) { return !!dogRigs[i]; },
   // Returns a fresh model for a log or branch, or null to keep the primitive
   // (always null for the ice gap).
   obstacle(kind) {
@@ -216,6 +220,16 @@ const MushModels = {
       if (lamp.position.z > 8) lamp.position.z -= 45;
     });
     mixers.forEach((m) => m.update(dt));
+    // Wrong-slot look-back: index.html sets dog.look (0..1) each frame. The
+    // head and neck bones turn after the mixer has posed the clip.
+    const yaw = (window.MushEconomy && window.MushEconomy.LOOKBACK_HEAD_YAW) || 0;
+    G.dogObjs.forEach((dog, i) => {
+      const rig = dogRigs[i];
+      if (!rig || !rig.head || !(dog.look > 0)) return;
+      const side = i % 2 === 0 ? -1 : 1;
+      rig.head.rotation.y += side * dog.look * yaw;
+      if (rig.neck) rig.neck.rotation.y += side * dog.look * yaw * 0.4;
+    });
   }
 };
 
@@ -258,6 +272,10 @@ if (G) {
   hookObstacles();
   hookFrame();
   Promise.all([setupDogs(), setupSled(), setupMusher(), setupTrees(), setupObstacles(), setupLamps()])
-    .then(() => console.log("[mush] models ready"))
+    .then(() => {
+      console.log("[mush] models ready");
+      // Re-seat the Red coat stub on the GLB husky (index.html owns the coat).
+      if (typeof window.paintCoats === "function") window.paintCoats();
+    })
     .catch((err) => console.warn("[mush] model layer error, primitives stay:", err));
 }

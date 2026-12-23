@@ -5,6 +5,7 @@ const vm = require("vm");
 const sandbox = {};
 sandbox.global = sandbox;
 vm.createContext(sandbox);
+vm.runInContext(fs.readFileSync(path.join(__dirname, "../mush/economy.js"), "utf8"), sandbox);
 vm.runInContext(fs.readFileSync(path.join(__dirname, "../mush/orders.js"), "utf8"), sandbox);
 const M = sandbox.MushOrders;
 
@@ -93,6 +94,33 @@ assert(M.cycleMile(360) === 40, "cycle mile");
 const row = M.toRow(failedRun.state, "dev-1");
 assert(row.device_id === "dev-1" && row.pin_mile === 40 && row.misses === 1, "row shape");
 assert(row.active_order === "nell-medicine", "row order");
+
+// Gate 6: Village light is held past mile 320, not only at exactly 320.
+const BAND = sandbox.MushEconomy.VILLAGE_BAND;
+assert(M.inVillage(320) === true, "village at 320");
+assert(M.inVillage(323.4) === true, "village held at 323.4");
+assert(M.inVillage(320 + BAND - 0.1) === true, "village held to end of band");
+assert(M.inVillage(320 + BAND) === false, "band ends");
+assert(M.inVillage(319.9) === false, "not village before 320");
+assert(M.inVillage(5) === false, "yard leg is not village");
+assert(M.inVillage(640 + 3) === true, "village band on loop 2");
+
+// Gate 10: call-back cap is 2 per run; a pin restart resets it.
+let cb = M.fresh();
+assert(M.continuesLeft(cb) === 2, "two call-backs at run start");
+cb = M.onContinue(cb, "River Ice").state;
+assert(M.continuesLeft(cb) === 1, "one left after first call-back");
+cb = M.onContinue(cb, "River Ice").state;
+assert(M.continuesLeft(cb) === 0, "none left after second call-back");
+assert(M.onPinRestart(cb).continuesUsed === 0, "pin restart resets the counter");
+assert(M.continuesLeft(M.onPinRestart(cb)) === 2, "two call-backs again on the new run");
+
+// Gate 7: camps open 4, then 6, then 8; slot jobs cover the whole line.
+const ECON = sandbox.MushEconomy;
+assert(ECON.CAMP_DOGS.slice(0, 4).join() === "2,4,6,8", "camps open 2,4,6,8");
+assert(Math.max.apply(null, ECON.CAMP_DOGS) === 8, "eight is the cap");
+assert(ECON.SLOT_JOBS.length === 8, "eight hitch slots");
+assert(ECON.LOOKBACK_SECONDS > 0 && ECON.LOOKBACK_SECONDS < ECON.LOOKBACK_EVERY, "look-back window fits its period");
 
 if (failed) {
   console.error(failed + " failed");

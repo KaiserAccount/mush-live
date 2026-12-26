@@ -24,7 +24,25 @@ export async function start(st) {
       ? "<script>" + body + "</script><script>__GATES_STUB_RENDERER__()</script>"
       : "<script>" + body + "</script>";
   });
-  return { open: (opts) => open(html, opts || {}), close: async () => {} };
+  // Wave 10: ES modules (<script type="module" src="...">). jsdom does not run
+  // module scripts, so inline each local module as a classic script with its
+  // export keywords removed (the module also publishes its API on window).
+  // Browsers run module scripts deferred, after the classic scripts but before
+  // DOMContentLoaded and the first frame; the game reads module APIs lazily
+  // per frame, so running them here at their tag position is equivalent.
+  // A module that imports cannot be inlined and fails loudly instead of
+  // being silently skipped.
+  const modded = html.replace(/<script type="module" src="([^"]+)"><\/script>/g, (all, src) => {
+    const file = path.join(st.mush, src);
+    if (!fs.existsSync(file)) return "<script>throw new Error('missing module " + src + "')</script>";
+    let body = fs.readFileSync(file, "utf8");
+    if (/^\s*import\s/m.test(body) || /^\s*export\s*(\*|\{)[^;]*from/m.test(body) || /\bimport\s*\(/.test(body)) {
+      return "<script>throw new Error('jsdom gate cannot inline module with imports: " + src + "')</script>";
+    }
+    body = body.replace(/^(\s*)export\s+(default\s+)?/gm, "$1").replace(/<\/script/gi, "<\\/script");
+    return "<script>" + body + "\n</script>";
+  });
+  return { open: (opts) => open(modded, opts || {}), close: async () => {} };
 }
 
 async function open(html, opts) {

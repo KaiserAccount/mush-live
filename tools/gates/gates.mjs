@@ -84,11 +84,15 @@ export const GATES = [
     // The drop is compared with a pass that has no obstacle (normal cold drain).
     const pass1 = async (kind, act) => {
       await quietTrail(p);
-      const before = await toastCount(p, "/missed|Branch\\./");
+      // Mark the hit toasts already on screen, then count only new ones. An older
+      // hit toast can expire (removed after 2.4 s) during this pass, which made a
+      // plain before/after count read -1 in real Chrome.
+      await p.ev(`[...document.querySelectorAll("#toasts > *")].forEach((t) => { if (/missed|Branch\./.test(t.textContent)) t.dataset.gateSeen = "1"; })`);
       if (kind) await place(p, kind);
       if (act) await act();
       await p.advance(1200);
-      return { drop: 1 - (await p.ev("heat")), hits: (await toastCount(p, "/missed|Branch\\./")) - before };
+      const hits = await p.ev(`[...document.querySelectorAll("#toasts > *")].filter((t) => /missed|Branch\./.test(t.textContent) && !t.dataset.gateSeen).length`);
+      return { drop: 1 - (await p.ev("heat")), hits };
     };
     const base = await pass1(null);
     const log = await pass1("log");
@@ -148,7 +152,73 @@ export const GATES = [
     const hudOk = r.hud === null || /village/i.test(r.hud);
     return { pass: held === r.got.length && reopened && hudOk, detail: `${held}/${r.got.length} band miles show Village; after the band: ${r.after.map((a) => a[1]).join(", ")}; HUD at 330: ${r.hud}` };
   } },
-  { id: 7, name: "Hitches: no free 'Hitch next dog'; hitch only from a camp plant", async run(p) {
+  { id: 7, name: "Hitches: no free 'Hitch next dog'; hitch only from a camp plant; empty slots visible; wrong-slot dog looks back", async run(p, ctx) {
+    // Constitution gate 7: "Empty slots visible. Camps open 4, then 6, then 8. Wrong-slot dog looks back."
+    const inBrowser = ctx.engine === "browser";
+    const slots = () => p.ev(`(() => {
+      const box = document.getElementById("dogs");
+      const shown = (el) => {
+        if (!el) return false;
+        const cs = getComputedStyle(el);
+        if (cs.display === "none" || cs.visibility === "hidden" || cs.opacity !== "" && Number(cs.opacity) === 0) return false;
+        if (${inBrowser}) { const b = el.getBoundingClientRect(); if (b.width <= 0 || b.height <= 0) return false; }
+        return true;
+      };
+      const list = [...document.querySelectorAll("#dogs .slot")];
+      const empties = list.filter((s) => s.classList.contains("empty"));
+      return {
+        dogs: dogsUnlocked,
+        boxShown: shown(box),
+        empty: empties.map((s) => s.textContent.trim()),
+        emptyShown: empties.every(shown)
+      };
+    })()`);
+    const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+    const boot = await slots();
+    const bootWant = ["empty · River", "empty · River", "empty · Spruce", "empty · Spruce", "empty · Ridge", "empty · Ridge"];
+    const bootOk = boot.dogs === 2 && boot.boxShown && boot.emptyShown && same(boot.empty, bootWant);
+
+    // Camps open 4, then 6, then 8; empty camp-labeled slots shrink as camps plant.
+    const steps = [];
+    for (const [camp, wantDogs, wantEmpty] of [
+      [1, 4, ["empty · Spruce", "empty · Spruce", "empty · Ridge", "empty · Ridge"]],
+      [2, 6, ["empty · Ridge", "empty · Ridge"]],
+      [3, 8, []]
+    ]) {
+      await p.ev(`(plantCamp(CAMPS[${camp}]), true)`);
+      await p.advance(100);
+      const s = await slots();
+      steps.push({ dogs: s.dogs, empty: s.empty, ok: s.dogs === wantDogs && s.boxShown && s.emptyShown && same(s.empty, wantEmpty) });
+    }
+    const campsOk = steps.every((s) => s.ok);
+
+    // Wrong-slot look-back over one full look-back cycle (LOOKBACK_EVERY seconds).
+    await quietTrail(p);
+    const look = await p.ev(`(() => ({
+      wrong: ROSTER.map((r, i) => MushEconomy.SLOT_JOBS[i] !== r.job),
+      every: MushEconomy.LOOKBACK_EVERY,
+      names: ROSTER.map((r) => r.name)
+    }))()`);
+    const peakLook = look.wrong.map(() => 0);
+    const peakYaw = look.wrong.map(() => 0);
+    const span = Math.ceil((look.every + 0.5) * 1000 / 50);
+    for (let t = 0; t < span; t++) {
+      await p.advance(50);
+      const s = await p.ev("dogObjs.map((d, i) => [i < dogsUnlocked && d.mesh.visible, d.look, d.mesh.rotation.y])");
+      s.forEach(([vis, l, yaw], i) => {
+        if (!vis) return;
+        peakLook[i] = Math.max(peakLook[i], Math.abs(l));
+        peakYaw[i] = Math.max(peakYaw[i], Math.abs(yaw));
+      });
+    }
+    const wrongIdx = look.wrong.map((w, i) => (w ? i : -1)).filter((i) => i >= 0);
+    const rightIdx = look.wrong.map((w, i) => (w ? -1 : i)).filter((i) => i >= 0);
+    const wrongLook = wrongIdx.filter((i) => peakLook[i] > 0.5 && peakYaw[i] > 0.1);
+    const rightStill = rightIdx.filter((i) => peakLook[i] === 0 && peakYaw[i] < 1e-6);
+    const lookOk = wrongIdx.length > 0 && wrongLook.length === wrongIdx.length && rightStill.length === rightIdx.length;
+    const lookDetail = `wrong-slot dogs look back ${wrongLook.length}/${wrongIdx.length} (${wrongIdx.map((i) => look.names[i]).join(", ")}); right-slot dogs stay straight ${rightStill.length}/${rightIdx.length}`;
+
+    // Original checks: no free hitch button, and Mush from pin never adds a dog.
     await failNow(p);
     const r = await p.ev(`(() => ({
       hitchBtn: !!document.getElementById("hitch") || [...document.querySelectorAll("#overlay button")].some((b) => /hitch next dog/i.test(b.textContent)),
@@ -158,8 +228,15 @@ export const GATES = [
     await p.click("#again");
     await p.advance(200);
     const dogsAfter = await p.ev("dogsUnlocked");
-    const pass = !r.hitchBtn && dogsAfter === r.dogs && r.slotJobs;
-    return { pass, detail: `free hitch button ${r.hitchBtn ? "present" : "absent"}; dogs ${r.dogs} -> ${dogsAfter} after Mush from pin; slot jobs ${r.slotJobs ? "defined" : "missing"}` };
+    const baseOk = !r.hitchBtn && dogsAfter === r.dogs && r.slotJobs;
+    const pass = baseOk && bootOk && campsOk && lookOk;
+    return {
+      pass,
+      detail: `free hitch button ${r.hitchBtn ? "present" : "absent"}; dogs ${r.dogs} -> ${dogsAfter} after Mush from pin; slot jobs ${r.slotJobs ? "defined" : "missing"}`
+        + `; boot: ${boot.dogs} dogs, empty slots [${boot.empty.join(", ")}]${bootOk ? "" : " (want 2 dogs and " + bootWant.join(", ") + ")"}${boot.emptyShown && boot.boxShown ? "" : ", some hidden"}`
+        + `; camps: ${steps.map((s) => s.dogs + " dogs/" + s.empty.length + " empty" + (s.ok ? "" : " BAD")).join(", ")} (want 4/4, 6/2, 8/0)`
+        + `; ${lookDetail}`
+    };
   } },
   { id: 8, name: "Steady frame rate (60 s of play)", async run(p, ctx) {
     await p.ev(`(() => {
@@ -238,6 +315,58 @@ export const GATES = [
       })()`);
       layoutOk = l.inView && l.small === 0 && !l.sideScroll;
       layout = `390x844: buttons on screen ${l.inView}, ${l.small} buttons under 40 px, side scroll ${l.sideScroll}`;
+      // Wave 4: pause button >= 44x44, every visible button >= 44x44, pause clear
+      // of all 8 dog slots, and the NPC dialog / story card clear of the toast
+      // stack and every visible toast while a burst of toasts is up.
+      const views = [["390x844", p]];
+      let desk = null;
+      if (ctx.open) { desk = await ctx.open({}); views.push(["1280x800", desk]); }
+      const extra = [];
+      try {
+        for (const [label, pg] of views) {
+          await quietTrail(pg);
+          await pg.ev(`(() => {
+            while (dogsUnlocked < 8) hitch();
+            renderDogs();
+            showBanner("Trapper Ivar", "The ridge shoves. Lean into it, and keep your eyes on the lead dog.");
+            for (let i = 0; i < 8; i++) toast("Burst toast " + (i + 1) + " · camp planted and dogs hitched");
+            return true;
+          })()`);
+          await pg.advance(300);
+          const m = await pg.ev(`(() => {
+            const R = (el) => el.getBoundingClientRect();
+            const vis = (el) => { const cs = getComputedStyle(el); const b = R(el); return cs.display !== "none" && cs.visibility !== "hidden" && +cs.opacity > 0 && b.width > 0 && b.height > 0; };
+            const hit = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+            const pb = document.getElementById("pausebtn");
+            const P = R(pb);
+            const slots = [...document.querySelectorAll("#dogs .slot")];
+            const pauseSlotHits = slots.filter((s) => hit(R(s), P)).map((s) => s.textContent.trim());
+            const smallBtns = [...document.querySelectorAll("button")].filter((b) => vis(b) && (R(b).width < 44 || R(b).height < 44)).map((b) => (b.id || b.textContent.trim().slice(0, 16)) + " " + R(b).width.toFixed(0) + "x" + R(b).height.toFixed(0));
+            const story = document.getElementById("story");
+            const storyShown = story.classList.contains("show") && vis(story);
+            const S = R(story);
+            const toasts = document.getElementById("toasts");
+            // Laid out (not capped / display:none) rather than opacity > 0: the toast
+            // fade-in is a CSS animation on real time, which the paused fake clock
+            // does not advance, so a fresh toast can still read opacity 0.
+            const laid = (el) => { const cs = getComputedStyle(el); const b = R(el); return cs.display !== "none" && cs.visibility !== "hidden" && b.width > 0 && b.height > 0; };
+            const shownToasts = [...toasts.children].filter(laid);
+            const boxHits = shownToasts.length > 0 && hit(S, R(toasts));
+            const toastHits = shownToasts.filter((t) => hit(S, R(t))).map((t) => t.textContent.trim().slice(0, 20));
+            return {
+              pauseVisible: vis(pb), pause: P.width.toFixed(0) + "x" + P.height.toFixed(0), pauseOk: P.width >= 44 && P.height >= 44,
+              slots: slots.length, pauseSlotHits, smallBtns,
+              storyShown, storyText: story.textContent.trim().slice(0, 30), domToasts: toasts.children.length, shownToasts: shownToasts.length,
+              boxHits, toastHits, storyBottom: +S.bottom.toFixed(1), toastsTop: +R(toasts).top.toFixed(1)
+            };
+          })()`);
+          const ok = m.pauseVisible && m.pauseOk && m.slots === 8 && m.pauseSlotHits.length === 0 && m.smallBtns.length === 0
+            && m.storyShown && m.shownToasts >= 2 && !m.boxHits && m.toastHits.length === 0;
+          if (!ok) layoutOk = false;
+          extra.push(`${label}: pause ${m.pause} visible ${m.pauseVisible}; ${m.slots} slots, pause∩slots ${m.pauseSlotHits.length}; buttons <44px ${m.smallBtns.length ? m.smallBtns.join(",") : 0}; story shown ${m.storyShown}, ${m.shownToasts} visible toasts (${m.domToasts} in DOM); story∩toast box ${m.boxHits}, story∩toasts ${m.toastHits.length} (story bottom ${m.storyBottom}, toasts top ${m.toastsTop})`);
+        }
+      } finally { if (desk) await desk.close().catch(() => {}); }
+      layout += "; " + extra.join("; ");
     }
     const bad = Object.entries(got).filter(([, v]) => !v).map(([k]) => k);
     return { pass: bad.length === 0 && layoutOk, detail: `${Object.keys(got).length - bad.length}/${Object.keys(got).length} touch inputs worked` + (bad.length ? ` (no response: ${bad.join(", ")})` : "") + `; ${layout}` };

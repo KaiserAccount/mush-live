@@ -212,7 +212,31 @@ export const SHIP_GATES = [
     await p.advance(400);
     const muted = await p.ev(`sfxLog.filter((s) => s.played).length`);
     const files = ctx.readSource ? want.concat("bells").every((n) => /sfx\//.test(ctx.readSource("index.html") || "")) : false;
-    const pass = missing.length === 0 && loopOn && muted === 0 && p.errors().length === 0 && files;
-    return { pass, detail: `sounds asked for: ${[...new Set(got)].join(", ")}${missing.length ? " (missing " + missing.join(", ") + ")" : ""}; bells loop on while running and off after the fail ${loopOn}; sounds played while muted ${muted}; ${p.errors().length} errors with audio unavailable (jsdom)` };
+    // In a real browser, also check the five sound files themselves are served
+    // (HTTP 200, audio/mpeg) and decode as audio. The play log alone only shows
+    // that a sound was asked for, not that its file exists.
+    let filesOk = true;
+    let fileNote = "sound files not fetched (jsdom)";
+    if (ctx.engine === "browser") {
+      const served = await p.ev(`(async () => {
+        const out = [];
+        for (const n of ["bark", "bells", "crash", "crunch", "chime"]) {
+          try {
+            const res = await fetch(SFX[n]);
+            const type = res.headers.get("content-type") || "";
+            const buf = await res.arrayBuffer();
+            let decoded = false;
+            try { const ac = new (window.AudioContext || window.webkitAudioContext)(); await ac.decodeAudioData(buf.slice(0)); decoded = true; } catch (e) { decoded = false; }
+            out.push({ n, status: res.status, type, bytes: buf.byteLength, decoded });
+          } catch (e) { out.push({ n, status: 0, type: String(e.message), bytes: 0, decoded: false }); }
+        }
+        return out;
+      })()`);
+      const bad = served.filter((f) => f.status !== 200 || !/^audio\/mpeg\b/i.test(f.type) || !f.decoded);
+      filesOk = bad.length === 0;
+      fileNote = `sound files served 200 audio/mpeg and decoded: ${served.length - bad.length}/5` + (bad.length ? " (bad: " + bad.map((f) => `${f.n} ${f.status} ${f.type}${f.decoded ? "" : " undecoded"}`).join(", ") + ")" : "");
+    }
+    const pass = missing.length === 0 && loopOn && muted === 0 && p.errors().length === 0 && files && filesOk;
+    return { pass, detail: `sounds asked for: ${[...new Set(got)].join(", ")}${missing.length ? " (missing " + missing.join(", ") + ")" : ""}; bells loop on while running and off after the fail ${loopOn}; sounds played while muted ${muted}; ${fileNote}; ${p.errors().length} errors` };
   } }
 ];

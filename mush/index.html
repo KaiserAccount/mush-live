@@ -18,8 +18,17 @@
   canvas { display: block; width: 100%; height: 100%; }
   #hud, #overlay, #toasts, #controls { position: fixed; pointer-events: none; }
   #hud { inset: 0; z-index: 2; }
+  /* Soft top scrim so the pale HUD text (MUSH, order line, score, mile, biome)
+     stays readable on the palest skies (Blowout Ridge #e7eef2, River Ice #c5d4dc).
+     Painted behind the HUD content only; no layout or hit-area change. */
+  #hud::before {
+    content: ""; position: absolute; left: 0; right: 0; top: 0; height: 230px;
+    z-index: -1; pointer-events: none;
+    background: linear-gradient(180deg, rgba(10,14,20,.58) 0%, rgba(10,14,20,.46) 45%, rgba(10,14,20,.24) 75%, rgba(10,14,20,0) 100%);
+  }
   .top {
     display: flex; justify-content: space-between; gap: 12px;
+    text-shadow: 0 1px 2px rgba(6,9,14,.85), 0 0 6px rgba(6,9,14,.45);
     padding: 14px 16px 0;
   }
   .brand { letter-spacing: .22em; font-size: 13px; font-weight: 700; }
@@ -33,21 +42,37 @@
   .heat > i { display: block; height: 100%; width: 70%; background: linear-gradient(90deg, #c23b2e, #e39a3c); }
   .dogs {
     display: flex; gap: 6px; margin: 8px 16px 0; flex-wrap: wrap;
+    padding-right: 52px; /* keep the pause button (top right) off the last slot */
   }
   .slot {
     min-width: 64px; padding: 4px 8px; border-radius: 8px;
     background: rgba(0,0,0,.35); border: 1px solid var(--line);
     font-size: 11px; letter-spacing: .04em;
   }
-  .slot.empty { opacity: .55; }
+  /* Wave 9: empty slots keep full opacity on a darker frosted pill so
+     "empty · River/Spruce/Ridge" reads on bright snow and at night. */
+  .slot.empty { opacity: 1; color: #f4efe6; background: rgba(8,12,18,.66); border-color: rgba(255,255,255,.28); text-shadow: 0 1px 2px rgba(0,0,0,.8); }
   .slot.hungry { border-color: var(--amber); }
   .slot.sat { opacity: .4; text-decoration: line-through; }
+  /* In normal flow under the dog slots, so it never lands on a wrapped slot row
+     (on a 390 px phone the slots wrap to 2-3 rows and reach past y 112). */
+  /* Wave 10: the biome label sits on a subtle dark frosted chip, so a snow
+     particle drifting behind the text can never read as a trailing "."
+     (desktop "NIGHT LAMP." vs mobile "NIGHT LAMP"). inline-block keeps the
+     chip hugging the text; the line box keeps the old height. */
   .biome {
-    position: absolute; left: 16px; top: 112px;
-    font-size: 12px; letter-spacing: .16em; text-transform: uppercase; opacity: .8;
+    margin: 6px 16px 0; text-shadow: 0 1px 2px rgba(6,9,14,.85), 0 0 6px rgba(6,9,14,.45);
+    font-size: 12px; letter-spacing: .16em; text-transform: uppercase; opacity: .95;
+  }
+  .biome > span {
+    display: inline-block; padding: 1px 7px; border-radius: 6px;
+    background: rgba(8,12,18,.6); border: 1px solid rgba(255,255,255,.16);
+    -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px);
   }
   .map {
-    position: absolute; left: 12px; right: 12px; bottom: 92px;
+    /* 18px inset: the end dots sit 4px past the rail ends, so the edge-hugging
+       "Yard" and "Village" labels keep >= 14px from the viewport edges. */
+    position: absolute; left: 18px; right: 18px; bottom: 92px;
     height: 54px;
   }
   .rail {
@@ -65,7 +90,32 @@
   .camp.on { background: var(--red); }
   .camp span {
     position: absolute; top: 14px; left: 50%; transform: translateX(-50%);
-    font-size: 9px; letter-spacing: .04em; white-space: nowrap; opacity: .8;
+    font-size: 9px; letter-spacing: .04em; white-space: nowrap; opacity: 1;
+    /* Wave 9: dark frosted label chip, readable on bright snow and at night. */
+    color: #f7f3ea; background: rgba(8,12,18,.66); border-radius: 4px; padding: 1px 3px;
+    text-shadow: 0 1px 1px rgba(0,0,0,.85);
+  }
+  /* Terminal labels hug their dot's outer edge instead of centering on it, so
+     "Yard" and "Village" never run past the viewport edge. */
+  .camp.edge-start span { left: -7px; transform: none; }
+  .camp.edge-end span { left: auto; right: -7px; transform: none; }
+  /* Phones: 8 dog slots as a tight 4 x 2 micro-pill grid. Every slot stays in
+     the DOM, visible and readable (Gate 7 / Gate 11), and the strip stays left
+     of the pause button, so the top HUD ends well above 20% of the screen. */
+  @media (max-width: 600px) {
+    .top { padding-top: 10px; }
+    .heat { margin-top: 8px; }
+    .dogs {
+      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 3px; margin: 6px 12px 0; padding-right: 50px;
+    }
+    .slot {
+      min-width: 0; padding: 2px 2px; border-radius: 6px;
+      font-size: 9px; letter-spacing: 0; line-height: 1.3;
+      white-space: nowrap; overflow: hidden; text-align: center;
+    }
+    /* Wave 10: a few px more breathing room under the 2nd dog-slot row. */
+    .biome { margin: 8px 12px 0; }
   }
   #toasts {
     left: 16px; right: 16px; top: 118px; z-index: 3;
@@ -76,6 +126,9 @@
     border-left: 3px solid var(--amber); padding: 6px 10px; font-size: 13px;
     animation: fade 2.4s ease forwards;
   }
+  /* Older toasts past the visible cap stay in the DOM (gates count them) but
+     take no space, so a burst never grows the stack into the controls. */
+  .toast.capped { display: none; }
   @keyframes fade { 0% { opacity: 0; transform: translateY(6px);} 12% { opacity: 1; transform: none;} 80% { opacity: 1;} 100% { opacity: 0;} }
   #controls {
     left: 0; right: 0; bottom: 0; z-index: 4; pointer-events: none;
@@ -84,7 +137,7 @@
   #controls button, #overlay button {
     pointer-events: auto; border: 0; background: rgba(20,16,12,.78); color: var(--paper);
     border-radius: 12px; padding: 12px 14px; font: inherit; letter-spacing: .08em;
-    text-transform: uppercase; font-size: 12px;
+    text-transform: uppercase; font-size: 12px; min-height: 44px; min-width: 44px;
   }
   #controls button.primary { background: var(--red); }
   #overlay {
@@ -116,6 +169,11 @@
     padding: 10px 12px; font-size: 13px; line-height: 1.4; opacity: 0; transition: opacity .3s;
   }
   #story.show { opacity: 1; }
+  /* Phones: the story card and toasts start below the dog slots and the biome
+     label, which the script measures into --hud-bottom. */
+  @media (max-width: 600px) {
+    #story, #toasts { top: var(--hud-bottom, 150px); }
+  }
   #story b { display: block; color: var(--amber); font-size: 11px; letter-spacing: .12em; text-transform: uppercase; margin-bottom: 2px; }
   #flash { position: fixed; inset: 0; z-index: 1; pointer-events: none; background: #c23b2e; opacity: 0; }
   .pop {
@@ -128,13 +186,25 @@
   .card ul { margin: 0; padding-left: 18px; font-size: 12px; line-height: 1.5; }
   .card li.done { opacity: .55; text-decoration: line-through; }
   .card details { margin-top: 8px; font-size: 12px; }
-  .card summary { cursor: pointer; letter-spacing: .1em; text-transform: uppercase; font-size: 11px; opacity: .8; pointer-events: auto; }
+  /* Summaries (Settings, Trail journal, Kennel) are tap targets: at least 44px tall. */
+  .card summary { cursor: pointer; letter-spacing: .1em; text-transform: uppercase; font-size: 11px; opacity: .8; pointer-events: auto; min-height: 44px; display: flex; align-items: center; gap: 4px; list-style: none; }
+  .card summary::-webkit-details-marker { display: none; }
+  .card summary::before { content: "\25B8"; font-size: 10px; }
+  .card details[open] > summary::before { content: "\25BE"; }
   .tasks h2 { margin: 0 0 4px; font-size: 11px; letter-spacing: .14em; font-weight: 600; opacity: .75; }
   #title, #pausecard, #nogl {
     position: fixed; inset: 0; z-index: 6; display: none; place-items: center;
     background: radial-gradient(ellipse at 50% 30%, rgba(30,44,60,.72), rgba(8,10,14,.9)); pointer-events: auto;
   }
   #title.show, #pausecard.show, #nogl.show { display: grid; }
+  /* While a full-screen card is up (title, pause, game over, no-WebGL) the
+     story banner, toasts and pause button behind it only show through as
+     ghosts, and the story/toast stack can peek out past the card. Hide them
+     until the card closes; they keep their own timers and state. */
+  body:has(#title.show, #pausecard.show, #overlay.show, #nogl.show) :is(#story, #toasts, #pausebtn, #mutebtn, #controls) { visibility: hidden; }
+  /* Keep a tall card (game over with the stub shelf) inside the screen, with
+     room to scroll, instead of running past the edges on a phone. */
+  #title .card, #pausecard .card, #overlay .card, #nogl .card { max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); overflow-y: auto; box-sizing: border-box; }
   #title h1 { font-size: 44px; margin: 0; letter-spacing: .2em; }
   #title .sub { margin: 2px 0 14px; color: var(--amber); letter-spacing: .14em; text-transform: uppercase; font-size: 12px; }
   #title .stats { display: flex; gap: 16px; margin: 0 0 12px; font-size: 13px; }
@@ -144,14 +214,89 @@
   #pausebtn {
     position: fixed; right: 12px; top: 84px; z-index: 4; pointer-events: auto; border: 0; border-radius: 10px;
     background: rgba(20,16,12,.7); color: var(--paper); font: inherit; font-size: 12px; letter-spacing: .1em;
-    min-width: 44px; min-height: 36px; padding: 6px 10px;
+    min-width: 44px; min-height: 44px; width: 44px; height: 44px; padding: 0;
   }
+  /* Wave 10: 1-tap Sound/Mute button beside Pause. Desktop: left of Pause on
+     the same row. Phones: stacked under Pause in the right column, and the
+     story card / toasts start below it (--hud-bottom). */
+  #mutebtn {
+    position: fixed; right: 62px; top: 84px; z-index: 4; pointer-events: auto; border: 0; border-radius: 10px;
+    background: rgba(20,16,12,.7); color: var(--paper); padding: 0;
+    min-width: 44px; min-height: 44px; width: 44px; height: 44px;
+    display: grid; place-items: center; cursor: pointer;
+  }
+  #mutebtn svg { width: 22px; height: 22px; display: block; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  #mutebtn .ico-off, #mutebtn[aria-pressed="true"] .ico-on { display: none; }
+  #mutebtn[aria-pressed="true"] .ico-off { display: block; }
+  #mutebtn[aria-pressed="true"] { color: #f0b3aa; }
+  #mutebtn:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+  @media (max-width: 600px) {
+    #mutebtn { right: 12px; top: 134px; }
+  }
+  /* Wave 10: live decay fill via transform (compositor only, no layout). */
+  #rhythm i > em { display: block; height: 100%; width: 100%; background: var(--amber); transform-origin: left center; transform: scaleX(1); will-change: transform; }
+  #rhythm.lv2 i > em { background: #f2b45e; }
+  #rhythm.lv3 i > em { background: #fff1c9; }
   #gust {
     position: fixed; left: 50%; top: 42%; transform: translateX(-50%); z-index: 3; pointer-events: none;
     font-size: 22px; font-weight: 700; letter-spacing: .12em; color: #fff; text-shadow: 0 2px 6px rgba(0,0,0,.6);
     opacity: 0; transition: opacity .12s;
   }
   #gust.show { opacity: 1; }
+  /* Trail Rhythm badge: a small, non-interactive pill on the right edge, in the
+     open band between the pause button and the trail map. Hidden at level 0
+     and while any full-screen card is up. */
+  #rhythm {
+    position: absolute; right: 12px; top: 46%;
+    display: none; flex-direction: column; align-items: flex-end; gap: 3px;
+    padding: 5px 9px; border-radius: 10px; pointer-events: none;
+    background: rgba(20,16,12,.62); border: 1px solid var(--line);
+    font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--paper);
+    text-shadow: 0 1px 2px rgba(6,9,14,.85);
+  }
+  #rhythm.show { display: flex; }
+  #rhythm b { color: var(--amber); font-weight: 700; }
+  #rhythm.lv3 { border-color: rgba(227,154,60,.7); box-shadow: 0 0 10px rgba(227,154,60,.35); }
+  #rhythm.lv3 b { color: #fff1c9; }
+  #rhythm i { display: block; width: 54px; height: 3px; border-radius: 99px; background: rgba(255,255,255,.22); overflow: hidden; }
+  body:has(#title.show, #pausecard.show, #overlay.show, #nogl.show) #rhythm { visibility: hidden; }
+  /* Wave 9 phones: symmetrical thumb layout. Left thumb: Haw over Gee.
+     Right thumb: Jump over Slide. Biscuit centred on the lower row between
+     them. Every button stays >= 44x44 and below the route timeline. */
+  @media (max-width: 600px) {
+    #controls {
+      display: grid; grid-template-columns: 1fr auto 1fr;
+      grid-template-rows: auto auto; column-gap: 8px; row-gap: 6px;
+      padding: 8px 12px 12px; align-items: end;
+    }
+    #controls > div { display: contents; }
+    #controls #left { grid-column: 1; grid-row: 1; justify-self: start; }
+    #controls #right { grid-column: 1; grid-row: 2; justify-self: start; }
+    #controls #jump { grid-column: 3; grid-row: 1; justify-self: end; }
+    #controls #slide { grid-column: 3; grid-row: 2; justify-self: end; }
+    #controls #biscuit { grid-column: 2; grid-row: 2; justify-self: center; min-width: 104px; }
+    #controls button { min-width: 60px; }
+    /* Lift the route timeline so its label chips clear the taller two-row controls. */
+    .map { bottom: 106px; }
+  }
+  /* Wave 11: desktop-only keyboard keycap hints on the bottom action buttons.
+     Hidden by default; shown only for a fine pointer that can hover (mouse /
+     trackpad desktops). Touch phones and tablets keep clean buttons. */
+  #controls .keycap {
+    display: none; margin-left: 7px; padding: 1px 5px; border-radius: 5px;
+    font: inherit; font-size: 10px; letter-spacing: .04em; line-height: 1.5;
+    text-transform: none; vertical-align: 1px; white-space: nowrap;
+    color: #f7f3ea; background: rgba(255,255,255,.12);
+    border: 1px solid rgba(255,255,255,.32); border-bottom-width: 2px;
+    box-shadow: 0 1px 0 rgba(0,0,0,.35);
+  }
+  #controls #jump .keycap { background: rgba(0,0,0,.22); border-color: rgba(255,255,255,.42); }
+  @media (hover: hover) and (pointer: fine) {
+    #controls .keycap { display: inline-block; }
+  }
+  @media (hover: none), (pointer: coarse) {
+    #controls .keycap { display: none; }
+  }
   @media (prefers-reduced-motion: reduce) { .toast { animation: none; } #story { transition: none; } }
 </style>
 </head>
@@ -170,14 +315,19 @@
   </div>
   <div class="heat"><i id="heat"></i></div>
   <div class="dogs" id="dogs"></div>
-  <div class="biome" id="biome">River ice</div>
+  <div class="biome" id="biome"><span>River ice</span></div>
   <div class="map" id="map"></div>
+  <div id="rhythm" aria-hidden="true"><b id="rhythm-label"></b><i><em id="rhythm-meter"></em></i></div>
 </div>
 <div id="toasts"></div>
 <div id="story"></div>
 <div id="flash"></div>
 <div id="gust"></div>
 <button id="pausebtn" aria-label="Pause">II</button>
+<button id="mutebtn" type="button" aria-label="Mute sound" aria-pressed="false" title="Mute sound">
+  <svg class="ico-on" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor" stroke="none"/><path d="M16 8.5a5 5 0 0 1 0 7"/><path d="M18.5 6a8.5 8.5 0 0 1 0 12"/></svg>
+  <svg class="ico-off" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor" stroke="none"/><path d="M16.5 9.5l5 5"/><path d="M21.5 9.5l-5 5"/></svg>
+</button>
 <div id="title" class="show">
   <div class="card">
     <h1>MU<span>SH</span></h1>
@@ -221,13 +371,13 @@
 </div>
 <div id="controls">
   <div>
-    <button id="left">Haw</button>
-    <button id="right">Gee</button>
+    <button id="left">Haw<kbd class="keycap" aria-hidden="true">A / ←</kbd></button>
+    <button id="right">Gee<kbd class="keycap" aria-hidden="true">D / →</kbd></button>
   </div>
   <div>
-    <button id="biscuit">Biscuit</button>
-    <button id="jump" class="primary">Jump</button>
-    <button id="slide">Slide</button>
+    <button id="biscuit"><span id="biscuit-label">Biscuit</span><kbd class="keycap" aria-hidden="true">Space</kbd></button>
+    <button id="jump" class="primary">Jump<kbd class="keycap" aria-hidden="true">W / ↑</kbd></button>
+    <button id="slide">Slide<kbd class="keycap" aria-hidden="true">S / ↓</kbd></button>
   </div>
 </div>
 <div id="overlay">
@@ -256,6 +406,11 @@
 <script src="economy.js"></script>
 <script src="progress.js"></script>
 <script src="orders.js"></script>
+<script src="rhythm.js"></script>
+<script type="module" src="rhythm-fx.js"></script>
+<script type="module" src="trail-markers.js"></script>
+<script src="trail.js"></script>
+<script src="audio.js"></script>
 <script src="three.min.js"></script>
 <script>
 const CAMPS = [
@@ -341,8 +496,26 @@ function queueState() {
 
 // Without WebGL there is no 3D: say so plainly instead of showing a frozen HUD.
 let noGL = false;
+// Ask the canvas first: three.js logs a console error before it throws when
+// WebGL is off, and a handled "no 3D" case should not log an error.
+const webglOff = (() => {
+  try {
+    const c = document.createElement("canvas");
+    const gl = c.getContext("webgl2") || c.getContext("webgl") || c.getContext("experimental-webgl");
+    if (!gl) return true;
+    // Free the probe context where the browser allows it (optional).
+    try {
+      const lose = gl.getExtension && gl.getExtension("WEBGL_lose_context");
+      if (lose) lose.loseContext();
+    } catch (e) {}
+    return false;
+  } catch (e) { return true; }
+})();
 const renderer = (() => {
-  try { return new THREE.WebGLRenderer({ antialias: true }); }
+  try {
+    if (webglOff) throw new Error("WebGL unavailable");
+    return new THREE.WebGLRenderer({ antialias: true });
+  }
   catch (e) {
     noGL = true;
     return { domElement: document.createElement("canvas"), shadowMap: {}, setPixelRatio() {}, setSize() {}, render() {} };
@@ -376,7 +549,9 @@ amber.position.set(0, 1.2, 1);
 scene.add(amber);
 
 const snowMat = new THREE.MeshStandardMaterial({ color: 0xe7eef2, roughness: 0.92 });
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(28, 90), snowMat);
+// Wave 9: wide and deep enough that its side edges sit off-screen and its far
+// edge lies past the camera far plane, so the horizon is a clean fog line.
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(420, 420), snowMat);
 ground.rotation.x = -Math.PI / 2;
 ground.position.z = -28;
 ground.receiveShadow = true;
@@ -535,6 +710,24 @@ function makeObstacle(kind) {
 }
 for (let i = 0; i < 10; i++) obstacles.push(makeObstacle("log"));
 
+// ---- Wave 11: shared soft circular snow sprite + pooled side trail markers ----
+// The sprite texture is built once (mush/trail-markers.js) and attached to
+// every THREE.Points snow system. Module scripts run after this classic
+// script, so the attach happens lazily on the first frame (once), then never
+// again. Visual only.
+const snowFx = { tex: null, applied: false, tries: 0 };
+function snowSpriteEnsure() {
+  const M = window.MushTrailMarkers;
+  if (snowFx.applied || !M) return;
+  snowFx.tries++;
+  if (!snowFx.tex) snowFx.tex = M.makeSnowSpriteTexture(THREE);
+  if (!snowFx.tex) { snowFx.applied = true; return; }
+  M.applySnowSprite(snowBits.material, snowFx.tex);
+  if (trailFx && trailFx.drift) M.applySnowSprite(trailFx.drift.material, snowFx.tex);
+  if (spray && spray.pts) M.applySnowSprite(spray.pts.material, snowFx.tex);
+  snowFx.applied = true;
+}
+
 const snowBits = new THREE.Points(
   new THREE.BufferGeometry(),
   new THREE.PointsMaterial({ color: 0xffffff, size: 0.06, transparent: true, opacity: 0.8 })
@@ -549,6 +742,429 @@ const snowBits = new THREE.Points(
   snowBits.geometry.setAttribute("position", new THREE.BufferAttribute(arr, 3));
   scene.add(snowBits);
 }
+
+// ---- Wave 8: trail landmarks and horizon atmosphere (visual only) ----
+// Five procedural camp silhouettes, one per camp mile marker, built once at
+// boot and moved by writing position.z. Plus one aurora ribbon on the far
+// horizon and one pooled ambient snow-drift Points. Nothing here allocates
+// per frame, touches gameplay, or enters the three playable lanes.
+const trailFx = (() => {
+  try {
+    const T = window.MushTrail;
+    if (!T || typeof THREE.Group !== "function" || typeof THREE.BufferGeometry !== "function") return null;
+    const mat = (color, extra) => new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.85 }, extra || {}));
+    const timber = mat(0x4a3426);
+    const darkTimber = mat(0x2e221b);
+    const snowCap = mat(0xf1f6f8, { roughness: 0.95 });
+    const ice = mat(0x9fc3d4, { roughness: 0.35 });
+    const stone = mat(0x6d7278);
+    const pine = mat(0x1e3a32, { roughness: 0.8 });
+    const glow = new THREE.MeshBasicMaterial({ color: 0xffc46b });
+    const hearth = new THREE.MeshBasicMaterial({ color: 0xff9a3c });
+    const box = (w, h, d, m, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); return o; };
+    const cyl = (rt, rb, h, m, x, y, z, seg) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg || 6), m); o.position.set(x, y, z); return o; };
+
+    // 1. River Ice: timber lantern arch over ice-crossing posts.
+    function riverIce() {
+      const g = new THREE.Group();
+      [-1.1, 1.1].forEach((x) => {
+        g.add(box(0.22, 2.6, 0.22, timber, x, 1.3, 0));
+        g.add(cyl(0.16, 0.2, 0.7, ice, x * 1.45, 0.35, 0.5));
+        g.add(box(0.26, 0.32, 0.26, glow, x * 0.62, 2.05, 0));
+      });
+      const beam = box(2.7, 0.22, 0.26, timber, 0, 2.7, 0);
+      g.add(beam);
+      const cap = box(2.9, 0.12, 0.36, snowCap, 0, 2.86, 0);
+      g.add(cap);
+      return g;
+    }
+    // 2. Spruce Cut: snow-roofed log cabin, lit window, chimney.
+    function spruceCut() {
+      const g = new THREE.Group();
+      g.add(box(2.2, 1.3, 1.6, timber, 0, 0.65, 0));
+      const roof = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 1.55, 0.9, 4), snowCap);
+      roof.rotation.y = Math.PI / 4;
+      roof.scale.z = 0.85;
+      roof.position.y = 1.75;
+      g.add(roof);
+      g.add(box(0.42, 0.38, 0.06, glow, -0.45, 0.75, 0.82));
+      g.add(box(0.3, 0.7, 0.3, stone, 0.6, 2.0, -0.3));
+      return g;
+    }
+    // 3. Blowout Ridge: lakeside ice-fishing shanties and frozen dock posts.
+    function blowoutRidge() {
+      const g = new THREE.Group();
+      g.add(box(3.2, 0.06, 2.2, ice, 0, 0.03, 0.2));
+      g.add(box(1.0, 1.0, 0.9, darkTimber, -0.7, 0.55, 0));
+      const r1 = cyl(0.02, 0.8, 0.5, snowCap, -0.7, 1.28, 0, 4);
+      r1.rotation.y = Math.PI / 4;
+      g.add(r1);
+      g.add(box(0.26, 0.26, 0.05, glow, -0.7, 0.62, 0.47));
+      g.add(box(0.8, 0.8, 0.75, timber, 0.55, 0.45, -0.35));
+      const r2 = cyl(0.02, 0.66, 0.42, snowCap, 0.55, 1.05, -0.35, 4);
+      r2.rotation.y = Math.PI / 4;
+      g.add(r2);
+      [-1.3, -0.9, 1.2].forEach((x, i) => g.add(cyl(0.06, 0.07, 0.6 + i * 0.08, darkTimber, x, 0.3, 1.1)));
+      return g;
+    }
+    // 4. Night Lamp: stacked stone trail cairns and a wind-bent pine marker.
+    function nightLamp() {
+      const g = new THREE.Group();
+      [[0, 0], [0.9, -0.5]].forEach(([x, z], k) => {
+        const sizes = k ? [0.34, 0.26, 0.18] : [0.5, 0.4, 0.3, 0.2];
+        let y = 0;
+        sizes.forEach((s) => { g.add(box(s * 1.6, s, s * 1.4, stone, x, y + s / 2, z)); y += s; });
+        g.add(box(sizes[sizes.length - 1] * 1.7, 0.06, sizes[sizes.length - 1] * 1.5, snowCap, x, y + 0.03, z));
+      });
+      const trunk = cyl(0.05, 0.09, 1.6, timber, -0.9, 0.8, 0.1);
+      trunk.rotation.z = 0.35;
+      g.add(trunk);
+      const crown = new THREE.Mesh(new THREE.ConeGeometry(0.5, 1.3, 6), pine);
+      crown.position.set(-1.35, 1.75, 0.1);
+      crown.rotation.z = 0.9;
+      g.add(crown);
+      g.add(box(0.14, 0.18, 0.14, glow, 0, 1.55, 0.05));
+      return g;
+    }
+    // 5. Village: tall welcoming beacon beside a timber gatehouse, hearth glow.
+    function village() {
+      const g = new THREE.Group();
+      [-1.2, 1.2].forEach((x) => g.add(box(0.3, 3.0, 0.3, timber, x, 1.5, 0)));
+      g.add(box(3.0, 0.34, 0.36, darkTimber, 0, 3.05, 0));
+      g.add(box(3.2, 0.12, 0.46, snowCap, 0, 3.28, 0));
+      g.add(cyl(0.22, 0.34, 3.8, stone, -2.1, 1.9, -0.3, 8));
+      const top = cyl(0.02, 0.5, 0.6, darkTimber, -2.1, 4.1, -0.3, 8);
+      g.add(top);
+      g.add(box(0.34, 0.4, 0.34, glow, -2.1, 3.95, -0.3));
+      g.add(box(0.5, 0.7, 0.06, hearth, 0, 0.4, 0.05));
+      return g;
+    }
+    const builders = { "river-ice": riverIce, "spruce-cut": spruceCut, "blowout-ridge": blowoutRidge, "night-lamp": nightLamp, village: village };
+    const SIDE_X = 3.15; // inside the narrow portrait view, outside the 3 lanes (|x| <= ~2.5)
+    const marks = T.LANDMARKS.map((def) => {
+      const group = builders[def.id]();
+      group.position.set(def.side * SIDE_X, 0, -200);
+      group.visible = false;
+      // Face the trail a little so the lit side reads from the sled.
+      group.rotation.y = def.side * -0.25;
+      group.scale.setScalar(0.9);
+      scene.add(group);
+      return { def, group };
+    });
+
+    // Aurora ribbon: one pre-built strip arcing across the northern horizon.
+    // Wave 9: UVs + a one-time CanvasTexture alpha map feather the left/right
+    // ends and the top/bottom edges, so the ribbon has no hard rectangular
+    // cutoffs. Lowered so it sits in open sky below the top HUD / dog slots.
+    let aurora = null;
+    let auroraFade = false;
+    {
+      const N = 36, W = 90, z = -68;
+      const AURORA_DROP = 8.2; // world units down: clears the HUD band on desktop and phone
+      const pos = new Float32Array((N + 1) * 2 * 3);
+      const col = new Float32Array((N + 1) * 2 * 3);
+      const uv = new Float32Array((N + 1) * 2 * 2);
+      const idx = [];
+      for (let i = 0; i <= N; i++) {
+        const t = i / N;
+        const x = (t - 0.5) * W;
+        const base = 9 + Math.sin(t * Math.PI) * 5 - AURORA_DROP;
+        const h = 5 + Math.sin(t * Math.PI * 2.0) * 1.5;
+        pos.set([x, base, z, x, base + h, z], i * 6);
+        uv.set([t, 0, t, 1], i * 4);
+        // Green at the base fading to faint violet at the top.
+        col.set([0.25, 0.95, 0.6, 0.45, 0.35, 0.85], i * 6);
+        if (i < N) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+      geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+      geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+      geo.setIndex(idx);
+      let alphaMap = null;
+      try {
+        const c = document.createElement("canvas");
+        c.width = 256; c.height = 64;
+        const g = c.getContext && c.getContext("2d");
+        if (g && THREE.CanvasTexture) {
+          const img = g.createImageData(256, 64);
+          const smooth = (e0, e1, x) => { const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
+          for (let y = 0; y < 64; y++) {
+            const v = y / 63; // 0 bottom .. 1 top
+            const vert = smooth(0, 0.28, v) * (1 - smooth(0.55, 1, v));
+            for (let x = 0; x < 256; x++) {
+              const u = x / 255;
+              const horiz = smooth(0, 0.22, u) * (1 - smooth(0.78, 1, u));
+              // Soft curtain streaks along the ribbon.
+              const streak = 0.78 + 0.22 * Math.sin(u * Math.PI * 14) * Math.sin(u * Math.PI * 5 + 1.3);
+              const a = Math.round(255 * vert * horiz * streak);
+              const k = (y * 256 + x) * 4;
+              img.data[k] = img.data[k + 1] = img.data[k + 2] = a;
+              img.data[k + 3] = 255;
+            }
+          }
+          g.putImageData(img, 0, 0);
+          alphaMap = new THREE.CanvasTexture(c);
+          auroraFade = true;
+        }
+      } catch (e) { alphaMap = null; }
+      const m = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.22, depthWrite: false, fog: false, side: THREE.DoubleSide });
+      if (alphaMap) m.alphaMap = alphaMap;
+      aurora = new THREE.Mesh(geo, m);
+      aurora.frustumCulled = false;
+      aurora.renderOrder = -1;
+      scene.add(aurora);
+    }
+
+    // Wave 9 horizon haze: one wide vertical band across the far horizon with a
+    // vertical alpha gradient (clear at the top, biome-sky colour at the snow
+    // line, fading back out below). It veils the far snow so ground and sky
+    // melt together. Built once; its colour follows scene.fog.color in place.
+    let haze = null;
+    try {
+      const c = document.createElement("canvas");
+      c.width = 4; c.height = 128;
+      const g = c.getContext && c.getContext("2d");
+      if (g && THREE.CanvasTexture) {
+        const img = g.createImageData(4, 128);
+        for (let y = 0; y < 128; y++) {
+          const v = 1 - y / 127; // 0 bottom .. 1 top
+          // Peak opacity right at the horizon line (v ~ 0.42), soft both ways.
+          const d = v < 0.42 ? (0.42 - v) / 0.42 : (v - 0.42) / 0.58;
+          const a = Math.round(255 * Math.pow(Math.max(0, 1 - d), v < 0.42 ? 1.4 : 1.1) * (v < 0.42 ? 0.92 : 0.8));
+          for (let x = 0; x < 4; x++) {
+            const k = (y * 4 + x) * 4;
+            img.data[k] = img.data[k + 1] = img.data[k + 2] = 255;
+            img.data[k + 3] = a;
+          }
+        }
+        g.putImageData(img, 0, 0);
+        const tex = new THREE.CanvasTexture(c);
+        const hm = new THREE.MeshBasicMaterial({ map: tex, color: scene.fog ? scene.fog.color.clone() : new THREE.Color(0xc5d4dc), transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide });
+        haze = new THREE.Mesh(new THREE.PlaneGeometry(600, 26), hm);
+        haze.position.set(0, 3.2, -76);
+        haze.frustumCulled = false;
+        haze.renderOrder = -2;
+        scene.add(haze);
+      }
+    } catch (e) { haze = null; }
+
+    // Ambient snow drift: fixed pool, kept to the sides and above the lanes.
+    const DRIFT_N = 72;
+    const driftPos = new Float32Array(DRIFT_N * 3);
+    const driftPhase = new Float32Array(DRIFT_N);
+    let seed = 7;
+    const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    for (let i = 0; i < DRIFT_N; i++) {
+      const side = i % 2 === 0 ? -1 : 1;
+      driftPos[i * 3] = side * (2.8 + rnd() * 4.5);
+      driftPos[i * 3 + 1] = 0.4 + rnd() * 3.2;
+      driftPos[i * 3 + 2] = -rnd() * 44;
+      driftPhase[i] = rnd() * 6.283;
+    }
+    const dgeo = new THREE.BufferGeometry();
+    const dattr = new THREE.BufferAttribute(driftPos, 3);
+    dgeo.setAttribute("position", dattr);
+    const drift = new THREE.Points(dgeo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.07, transparent: true, opacity: 0.5, depthWrite: false }));
+    drift.frustumCulled = false;
+    scene.add(drift);
+
+    return { marks, aurora, auroraFade, haze, drift, driftPos, driftPhase, dattr, DRIFT_N, t: 0, visible: 0 };
+  } catch (e) { return null; }
+})();
+
+function trailStep(dt, motionOn) {
+  const s = trailFx;
+  if (!s || !window.MushTrail) return;
+  let shown = 0;
+  for (let i = 0; i < s.marks.length; i++) {
+    const L = s.marks[i];
+    const z = window.MushTrail.landmarkZ(mile, L.def.mile);
+    const vis = z > -62 && z < 12;
+    if (L.group.visible !== vis) L.group.visible = vis;
+    if (vis) { L.group.position.z = z; shown++; }
+  }
+  s.visible = shown;
+  // Reduced / disabled motion: the aurora holds still and the drift barely moves.
+  if (motionOn) s.t += dt;
+  if (s.aurora) {
+    const want = 0.2 + (motionOn ? 0.06 * Math.sin(s.t * 0.4) : 0);
+    if (Math.abs(s.aurora.material.opacity - want) > 0.002) s.aurora.material.opacity = want;
+  }
+  const driftRate = motionOn ? 1 : 0.2;
+  const p = s.driftPos;
+  for (let i = 0; i < s.DRIFT_N; i++) {
+    let z = p[i * 3 + 2] + dt * speed * 0.5 * driftRate;
+    if (z > -1) z -= 44;
+    p[i * 3 + 2] = z;
+    p[i * 3] += Math.sin(s.t * 0.7 + s.driftPhase[i]) * dt * 0.35 * driftRate;
+    p[i * 3 + 1] -= dt * 0.12 * driftRate;
+    if (p[i * 3 + 1] < 0.2) p[i * 3 + 1] = 3.6;
+  }
+  s.dattr.needsUpdate = true;
+}
+
+// ---- Trail Rhythm (feel only: FOV kick, snow spray, gallop energy, badge) ----
+// Never changes speed, score, streak, heat or the bag.
+const rhythm = (window.MushRhythm && window.MushRhythm.create) ? window.MushRhythm.create() : null;
+const rhythmEl = document.getElementById("rhythm");
+const rhythmLabel = document.getElementById("rhythm-label");
+const rhythmMeter = document.getElementById("rhythm-meter");
+let rhythmLabelText = "", rhythmMeterT = "", rhythmClass = "";
+// Reused view object for mush/rhythm-fx.js (0 allocations per frame).
+const rhythmView = { show: false, level: 0, tier: "", count: 0, label: "", fill: 0, transform: "scaleX(0)" };
+const BASE_FOV = camera.fov;
+const SPRAY_N = 48;
+// One fixed pool: 48 particles in a single Points, positions in one Float32Array.
+// Nothing here allocates per frame.
+const spray = (() => {
+  try {
+    if (!rhythm || typeof THREE.Points !== "function" || typeof THREE.BufferAttribute !== "function") return null;
+    const pos = new Float32Array(SPRAY_N * 3);
+    for (let i = 0; i < SPRAY_N; i++) pos[i * 3 + 1] = -50;
+    const geo = new THREE.BufferGeometry();
+    const attr = new THREE.BufferAttribute(pos, 3);
+    geo.setAttribute("position", attr);
+    const mat = new THREE.PointsMaterial({ color: 0xffffff, size: 0.16, transparent: true, opacity: 0.9, depthWrite: false });
+    const pts = new THREE.Points(geo, mat);
+    pts.frustumCulled = false;
+    scene.add(pts);
+    return { pts, pos, attr, vel: new Float32Array(SPRAY_N * 3), life: new Float32Array(SPRAY_N), next: 0, trickle: 0, active: 0, seed: 1, dirty: false };
+  } catch (e) { return null; }
+})();
+function sprayRand() {
+  spray.seed = (spray.seed * 16807) % 2147483647;
+  return spray.seed / 2147483647;
+}
+// Kick one pooled particle up behind a sled runner.
+function sprayOne(strength) {
+  const s = spray;
+  const i = s.next;
+  s.next = (s.next + 1) % SPRAY_N;
+  const side = i % 2 === 0 ? -1 : 1;
+  s.pos[i * 3] = laneX + side * (0.42 + sprayRand() * 0.25);
+  s.pos[i * 3 + 1] = 0.05;
+  s.pos[i * 3 + 2] = 0.9 + sprayRand() * 0.5;
+  s.vel[i * 3] = side * (0.6 + sprayRand() * 0.9) * strength;
+  s.vel[i * 3 + 1] = (1.2 + sprayRand() * 1.6) * strength;
+  s.vel[i * 3 + 2] = 1.5 + sprayRand() * 2;
+  s.life[i] = 0.45 + sprayRand() * 0.3;
+}
+function sprayBurst(strength) {
+  if (!spray) return;
+  const FX = window.MushRhythmFx;
+  const n = FX ? FX.sprayBurstCount(strength) : Math.round(10 + 14 * Math.min(1, strength));
+  for (let k = 0; k < n; k++) sprayOne(0.7 + strength * 0.6);
+}
+function sprayClear() {
+  if (!spray) return;
+  for (let i = 0; i < SPRAY_N; i++) { spray.life[i] = 0; spray.pos[i * 3 + 1] = -50; }
+  spray.dirty = true;
+}
+function sprayStep(dt, level) {
+  const s = spray;
+  if (!s) return;
+  if (level >= 2 && alive) {
+    s.trickle += dt * (level >= 3 ? 26 : 14);
+    while (s.trickle >= 1) { s.trickle -= 1; sprayOne(0.6); }
+  }
+  let active = 0;
+  for (let i = 0; i < SPRAY_N; i++) {
+    if (s.life[i] <= 0) continue;
+    s.life[i] -= dt;
+    if (s.life[i] <= 0) { s.pos[i * 3 + 1] = -50; continue; }
+    s.vel[i * 3 + 1] -= dt * 5.5;
+    s.pos[i * 3] += s.vel[i * 3] * dt;
+    s.pos[i * 3 + 1] += s.vel[i * 3 + 1] * dt;
+    s.pos[i * 3 + 2] += (s.vel[i * 3 + 2] + speed) * dt;
+    active++;
+  }
+  if (active > 0 || s.active > 0 || s.dirty) s.attr.needsUpdate = true;
+  s.dirty = false;
+  s.active = active;
+}
+function rhythmReset() {
+  if (!rhythm) return;
+  rhythm.reset();
+  sprayClear();
+}
+function paintRhythm() {
+  if (!rhythm || !rhythmEl) return;
+  // Reads scalars only (no snapshot object), so painting allocates nothing per frame.
+  const FX = window.MushRhythmFx;
+  const level = rhythm.level;
+  let show, cls, text, tf;
+  if (FX) {
+    // Wave 10: visual state + live decay fill come from the rhythm-fx ES module.
+    const v = FX.badgeView(level, rhythm.count, rhythm.timer, alive, rhythmView);
+    show = v.show;
+    cls = (show ? "show" : "") + (v.level > 0 ? " lv" + v.level : "");
+    text = v.label;
+    tf = v.transform;
+  } else {
+    show = level > 0 && alive;
+    cls = (show ? "show" : "") + (level > 0 ? " lv" + level : "");
+    text = window.MushRhythm.LEVEL_NAMES[level] + " \u00d7" + rhythm.count;
+    tf = "scaleX(" + Math.max(0, Math.min(1, rhythm.timer / window.MushRhythm.DECAY)).toFixed(3) + ")";
+  }
+  if (cls !== rhythmClass) { rhythmClass = cls; rhythmEl.className = cls; }
+  if (!show) return;
+  if (text !== rhythmLabelText) { rhythmLabelText = text; rhythmLabel.textContent = text; }
+  if (tf !== rhythmMeterT) { rhythmMeterT = tf; rhythmMeter.style.transform = tf; }
+}
+// Read-only view for browser checks.
+window.__mush = {
+  rhythm: () => (rhythm ? rhythm.snapshot() : null),
+  fov: () => camera.fov,
+  baseFov: () => BASE_FOV,
+  sprayActive: () => (spray ? spray.active : 0),
+  sprayPooled: () => (spray ? SPRAY_N : 0),
+  rhythmLevel: () => (rhythm ? rhythm.level : 0),
+  rhythmFx: () => ({ loaded: !!window.__mushRhythmFxLoaded, module: !!(window.MushRhythmFx && window.MushRhythmFx.module), meterTransform: rhythmMeter ? rhythmMeter.style.transform : null, meterWidth: rhythmMeter ? rhythmMeter.style.width : null, label: rhythmLabel ? rhythmLabel.textContent : null, cls: rhythmEl ? rhythmEl.className : null }),
+  landmarks: () => (trailFx ? trailFx.marks.map((L) => ({ id: L.def.id, camp: L.def.camp, mile: L.def.mile, x: L.group.position.x, z: L.group.position.z, visible: L.group.visible, parts: L.group.children.length })) : null),
+  landmarksVisible: () => (trailFx ? trailFx.visible : 0),
+  aurora: () => (trailFx && trailFx.aurora ? { opacity: trailFx.aurora.material.opacity, z: trailFx.aurora.position.z } : null),
+  auroraFade: () => {
+    if (!trailFx || !trailFx.aurora) return null;
+    const a = trailFx.aurora;
+    a.geometry.computeBoundingBox();
+    const bb = a.geometry.boundingBox;
+    const proj = (x, y) => { const v = new THREE.Vector3(x, y, bb.min.z).project(camera); return [+((v.x + 1) / 2 * innerWidth).toFixed(1), +((1 - v.y) / 2 * innerHeight).toFixed(1)]; };
+    const dogs = document.getElementById("dogs").getBoundingClientRect();
+    const bio = document.getElementById("biome").getBoundingClientRect();
+    return {
+      alphaMap: !!a.material.alphaMap, uv: !!a.geometry.getAttribute("uv"), fadeBuilt: !!trailFx.auroraFade,
+      topY: proj(0, bb.max.y)[1], bottomY: proj(0, bb.min.y)[1], leftX: proj(bb.min.x, bb.min.y)[0], rightX: proj(bb.max.x, bb.min.y)[0],
+      slotsTop: +dogs.top.toFixed(1), slotsBottom: +dogs.bottom.toFixed(1), hudBottom: +bio.bottom.toFixed(1)
+    };
+  },
+  horizon: () => ({
+    haze: !!(trailFx && trailFx.haze), hazeVisible: !!(trailFx && trailFx.haze && trailFx.haze.visible),
+    hazeColor: trailFx && trailFx.haze ? trailFx.haze.material.color.getHex() : null,
+    fog: scene.fog ? { type: scene.fog.isFogExp2 ? "exp2" : "linear", near: scene.fog.near, far: scene.fog.far, color: scene.fog.color.getHex() } : null,
+    ground: { w: ground.geometry.parameters.width, d: ground.geometry.parameters.height }
+  }),
+  driftPooled: () => (trailFx ? trailFx.DRIFT_N : 0),
+  snowSprites: () => {
+    const info = (pts) => pts ? { isPoints: !!pts.isPoints, map: !!pts.material.map, kind: pts.material.map ? ((pts.material.map.userData && pts.material.map.userData.mushSnowSprite) || "other") : null, transparent: pts.material.transparent, depthWrite: pts.material.depthWrite, alphaTest: pts.material.alphaTest, size: pts.material.size } : null;
+    const all = [];
+    scene.traverse((o) => { if (o.isPoints) all.push(o); });
+    return { applied: snowFx.applied, shared: !!snowFx.tex, pointsInScene: all.length, untexturedPoints: all.filter((o) => !o.material.map).length, ambient: info(snowBits), drift: info(trailFx && trailFx.drift), spray: info(spray && spray.pts) };
+  },
+  trailMarkers: () => {
+    const s = trailMarkers;
+    if (!s) return null;
+    const xs = [], zs = [];
+    let visible = 0;
+    for (let i = 0; i < s.count; i++) {
+      s.poles.getMatrixAt(i, s.mtx); s.mtx.decompose(s.pos, s.quat, s.scl);
+      xs.push(+s.pos.x.toFixed(2)); zs.push(+s.pos.z.toFixed(2));
+      if (Math.abs(s.scl.y) > 0.01) visible++;
+    }
+    return { count: s.count, sideX: s.sideX, instanced: !!s.poles.isInstancedMesh && !!s.flags.isInstancedMesh, xs, zs, visible, hidden: s.hiddenCount, accent: +s.accent.toFixed(3), flagColor: s.flags.material.color.getHex(), emissive: +Math.max(s.flags.material.emissive.r, s.flags.material.emissive.g, s.flags.material.emissive.b).toFixed(3), scroll: +s.scroll.toFixed(2), speed, children: scene.children.length, geometries: renderer.info && renderer.info.memory ? renderer.info.memory.geometries : null, loaded: !!window.__mushTrailMarkersLoaded };
+  },
+  audio: () => procAudio.debug()
+};
 
 let pin = run.pin || 0;
 let mile = pin;
@@ -576,6 +1192,96 @@ function biomeAt(m) {
   if (cycle >= 95) return { name: "Spruce Cut", fog: 0x9aada8, amb: 0.7, sun: 0.85, amber: 0.15, trees: 1, drain: 0.048 };
   return { name: "River Ice", fog: 0xc5d4dc, amb: 0.85, sun: 1.1, amber: 0.1, trees: 0.15, drain: 0.036 };
 }
+// Pooled side trail markers: two InstancedMeshes (low-poly poles + small
+// flags), 12 per side at |x| = 3.3, scrolling with sled speed and wrapping.
+// Pre-allocated matrix / colour objects: 0 allocations per frame, constant
+// scene children and geometries. Markers passing a camp landmark on the same
+// side are scaled to 0 so the landmark silhouette stays clear. On Flow
+// (level >= 2) the flags warm to amber and glow for a brisker speed cue.
+const trailMarkers = (() => {
+  try {
+    if (typeof THREE.InstancedMesh !== "function" || typeof THREE.CylinderGeometry !== "function") return null;
+    const perSide = 12, sideX = 3.3, spacing = 5.5, near = 1.5;
+    const count = perSide * 2;
+    const span = spacing * perSide;
+    const poleGeo = new THREE.CylinderGeometry(0.035, 0.05, 1.25, 5);
+    poleGeo.translate(0, 0.625, 0);
+    const poleMat = new THREE.MeshStandardMaterial({ color: 0x5a4030, roughness: 0.85 });
+    const poles = new THREE.InstancedMesh(poleGeo, poleMat, count);
+    const flagGeo = new THREE.BoxGeometry(0.34, 0.18, 0.03);
+    flagGeo.translate(0.18, 1.12, 0);
+    const flagMat = new THREE.MeshStandardMaterial({ color: 0xc23b2e, roughness: 0.7, emissive: 0x000000 });
+    const flags = new THREE.InstancedMesh(flagGeo, flagMat, count);
+    poles.frustumCulled = false; flags.frustumCulled = false;
+    poles.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    flags.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    const zs = new Float32Array(count);
+    const sides = new Float32Array(count);
+    for (let i = 0; i < count; i++) {
+      const side = i < perSide ? -1 : 1;
+      const k = i % perSide;
+      sides[i] = side;
+      zs[i] = near - (k + (side > 0 ? 0.5 : 0)) * spacing;
+    }
+    scene.add(poles);
+    scene.add(flags);
+    return {
+      poles, flags, zs, sides, count, perSide, sideX, spacing, near, span, accent: 0, hiddenCount: 0, scroll: 0,
+      mtx: new THREE.Matrix4(), pos: new THREE.Vector3(), quat: new THREE.Quaternion(), scl: new THREE.Vector3(1, 1, 1),
+      zero: new THREE.Vector3(0, 0, 0), axis: new THREE.Vector3(0, 0, 1),
+      colBase: new THREE.Color(0xc23b2e), colFlow: new THREE.Color(0xffb347), colRush: new THREE.Color(0xffe08a), col: new THREE.Color()
+    };
+  } catch (e) { return null; }
+})();
+
+function markerWrap(z, dz, near, span) {
+  let nz = z + dz;
+  while (nz > near) nz -= span;
+  while (nz <= near - span) nz += span;
+  return nz;
+}
+function trailMarkersStep(dt, level, motionOn) {
+  const s = trailMarkers;
+  if (!s) return;
+  const M = window.MushTrailMarkers;
+  const dz = dt * speed * (motionOn ? 1 : 0.6);
+  s.scroll += dz;
+  const target = M ? M.flowAccent(level) : (level >= 3 ? 1 : level >= 2 ? 0.6 : 0);
+  s.accent += (target - s.accent) * Math.min(1, dt * 4);
+  if (Math.abs(target - s.accent) < 0.005) s.accent = target;
+  const marks = trailFx ? trailFx.marks : null;
+  const lean = 0.16 * s.accent;
+  let hid = 0;
+  for (let i = 0; i < s.count; i++) {
+    const z = M ? M.wrapMarkerZ(s.zs[i], dz, s.near, s.span) : markerWrap(s.zs[i], dz, s.near, s.span);
+    s.zs[i] = z;
+    const side = s.sides[i];
+    let hide = false;
+    if (marks) {
+      for (let j = 0; j < marks.length; j++) {
+        const g = marks[j].group;
+        if (!g.visible) continue;
+        if ((g.position.x < 0 ? -1 : 1) !== side) continue;
+        if (Math.abs(g.position.z - z) < 3.2) { hide = true; break; }
+      }
+    }
+    if (hide) hid++;
+    s.pos.set(side * s.sideX, 0, z);
+    s.quat.setFromAxisAngle(s.axis, -side * lean);
+    s.scl.set(side, 1, 1);
+    s.mtx.compose(s.pos, s.quat, hide ? s.zero : s.scl);
+    s.poles.setMatrixAt(i, s.mtx);
+    s.flags.setMatrixAt(i, s.mtx);
+  }
+  s.hiddenCount = hid;
+  s.poles.instanceMatrix.needsUpdate = true;
+  s.flags.instanceMatrix.needsUpdate = true;
+  if (s.accent < 0.6) s.col.copy(s.colBase).lerp(s.colFlow, s.accent / 0.6);
+  else s.col.copy(s.colFlow).lerp(s.colRush, (s.accent - 0.6) / 0.4);
+  s.flags.material.color.copy(s.col);
+  s.flags.material.emissive.copy(s.col).multiplyScalar(0.55 * s.accent);
+}
+
 // Loop 2 and later run through a storm: closer fog, heavier snow and gusts
 // off the ridge too. The Village light still holds.
 function stormAt(m) { return m > MushOrders.LOOP && !MushOrders.inVillage(m); }
@@ -590,7 +1296,28 @@ function toast(text) {
   el.className = "toast";
   el.textContent = text;
   document.getElementById("toasts").appendChild(el);
-  setTimeout(() => el.remove(), 2400);
+  setTimeout(() => { el.remove(); layoutToasts(); }, 2400);
+  layoutToasts();
+}
+// Toast stack layout. Only the newest TOAST_VISIBLE_CAP toasts are drawn; older
+// ones stay in the DOM, hidden, until their own timer removes them, so toast
+// counting (Gate 3 and the fun gates) is unchanged. While an NPC dialog / story
+// card is up, the stack starts below the card, so the two never overlap on a
+// phone (where both start at the same top) or on desktop (where wide toasts
+// reach under the centred card).
+const TOAST_VISIBLE_CAP = 4;
+function layoutToasts() {
+  const box = document.getElementById("toasts");
+  if (!box) return;
+  const all = [...box.children];
+  all.forEach((t, i) => t.classList.toggle("capped", i < all.length - TOAST_VISIBLE_CAP));
+  const card = document.getElementById("story");
+  let top = "";
+  if (card && card.classList.contains("show")) {
+    const r = card.getBoundingClientRect();
+    if (r.height > 0) top = Math.ceil(r.bottom + 8) + "px";
+  }
+  box.style.top = top;
 }
 function renderDogs() {
   const box = document.getElementById("dogs");
@@ -614,6 +1341,18 @@ function renderDogs() {
     }
     box.appendChild(d);
   });
+  placeStoryBelowHud();
+}
+// Phones: keep the story card and toasts under the dog slots and biome label.
+function placeStoryBelowHud() {
+  const b = document.getElementById("biome");
+  if (!b) return;
+  let bottom = Math.ceil(b.getBoundingClientRect().bottom) + 8;
+  // Wave 10: on phones the Sound button sits under Pause, below the biome line.
+  const mb = document.getElementById("mutebtn");
+  if (mb && innerWidth <= 600) bottom = Math.max(bottom, Math.ceil(mb.getBoundingClientRect().bottom) + 8);
+  document.documentElement.style.setProperty("--hud-bottom", bottom + "px");
+  if (typeof layoutToasts === "function") layoutToasts();
 }
 let mapPinKey = null;
 let mapPinEl = null;
@@ -623,9 +1362,10 @@ function renderMap() {
   if (mapPinKey !== pin || !mapPinEl) {
     mapPinKey = pin;
     map.innerHTML = '<div class="rail"></div>';
-    CAMPS.forEach((c) => {
+    CAMPS.forEach((c, ci) => {
       const el = document.createElement("div");
-      el.className = "camp" + (pin + 0.1 >= c.mile ? " on" : "");
+      const anchor = window.MushTrail ? window.MushTrail.labelAnchor(ci, CAMPS.length) : "middle";
+      el.className = "camp" + (pin + 0.1 >= c.mile ? " on" : "") + (anchor === "middle" ? "" : " edge-" + anchor);
       el.style.left = (c.mile / max * 100) + "%";
       el.innerHTML = "<span>" + c.name + "</span>";
       map.appendChild(el);
@@ -644,12 +1384,13 @@ function applyBiome() {
   const key = b.name + (storm ? "/storm" : "");
   if (key === shownBiome) return b;
   shownBiome = key;
-  document.getElementById("biome").textContent = b.name + (storm ? " · storm" : "");
+  document.getElementById("biome").firstElementChild.textContent = (b.name + (storm ? " · storm" : "")).replace(/[.\s]+$/, "");
   scene.fog.near = storm ? 7 : 12;
   scene.fog.far = storm ? 30 : 46;
   snowBits.material.size = storm ? 0.1 : 0.06;
   scene.fog.color.setHex(b.fog);
   scene.background.setHex(b.fog);
+  if (trailFx && trailFx.haze) trailFx.haze.material.color.copy(scene.fog.color);
   sun.intensity = b.sun;
   amber.intensity = b.amber;
   trees.forEach((t) => { t.visible = b.trees > 0.2; });
@@ -925,6 +1666,7 @@ function showBanner(title, text) {
   storyEl.appendChild(document.createTextNode(text));
   storyEl.classList.add("show");
   storyT = MushEconomy.STORY_SECONDS;
+  layoutToasts();
 }
 // Chapter n plays on loop n of the trail. Journal keys: "Camp" for chapter 1
 // (saved games keep working), "n:Camp" after that.
@@ -954,7 +1696,7 @@ function hitFx() {
   if (settings.shake) shake = MushEconomy.SHAKE;
 }
 function paintBag() {
-  document.getElementById("biscuit").textContent = "Biscuit · " + bag;
+  (document.getElementById("biscuit-label") || document.getElementById("biscuit")).textContent = "Biscuit · " + bag;
 }
 
 // Pickups: sled bells (points, tasks) and biscuit tins (refill the bag).
@@ -1143,13 +1885,149 @@ function stopLoop() {
 function paintToggles() {
   document.getElementById("shake-toggle").textContent = "Screen shake: " + (settings.shake ? "on" : "off");
   ["mute-toggle", "mute-toggle2"].forEach((id) => { document.getElementById(id).textContent = "Sound: " + (settings.mute ? "off" : "on"); });
+  // Wave 10: the HUD Sound button mirrors the same settings.mute.
+  const mb = document.getElementById("mutebtn");
+  if (mb) {
+    mb.setAttribute("aria-pressed", settings.mute ? "true" : "false");
+    mb.setAttribute("aria-label", settings.mute ? "Unmute sound" : "Mute sound");
+    mb.title = settings.mute ? "Unmute sound" : "Mute sound";
+  }
+}
+// A HUD button tap is a trusted gesture: unlock procedural audio like any other.
+function onMuteBtn() {
+  toggleMute();
+  if (!settings.mute && typeof procAudio !== "undefined") procAudio.unlock();
 }
 function toggleMute() {
   settings.mute = !settings.mute;
   saveSettings();
   paintToggles();
   if (settings.mute) stopLoop(); else if (alive && !paused) startLoop();
+  procAudio.setMuted();
 }
+
+// ---- Wave 9: procedural Web Audio (snow-runner hiss, wind bed, rhythm stingers) ----
+// Zero dependencies. Nothing is created until the first trusted user gesture
+// (programmatic clicks, e.g. test harness auto-start, do not count). Every call
+// is guarded: no AudioContext, a suspended context, or jsdom means a silent
+// no-op. Honors settings.mute (and its localStorage persistence) through one
+// master gain, and never touches the MP3 SFX pool.
+const procAudio = (() => {
+  const A = window.MushAudio;
+  const st = { unlocked: false, ctx: null, master: null, hissGain: null, hissFilter: null, windGain: null, windFilter: null, failed: false, stingers: 0, lastStinger: null };
+  const hissOut = { gain: 0, freq: 0 };
+  const windOut = { gain: 0, freq: 0 };
+  const spec = { freqs: [0, 0, 0], dur: 0, gain: 0, type: "sine" };
+  const state = { unlocked: false, muted: false, paused: false, alive: true, airborne: false, speed: 0, biome: "", storm: false };
+  function build() {
+    if (st.ctx || st.failed || !A) return;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (typeof AC !== "function") { st.failed = true; return; }
+      const ctx = new AC();
+      const master = ctx.createGain();
+      master.gain.value = 0;
+      master.connect(ctx.destination);
+      const len = Math.floor(ctx.sampleRate * 2);
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const d = buf.getChannelData(0);
+      let seed = 22222;
+      for (let i = 0; i < len; i++) { seed = (seed * 16807) % 2147483647; d[i] = (seed / 2147483647) * 2 - 1; }
+      const mk = (type, freq, q) => {
+        const src = ctx.createBufferSource();
+        src.buffer = buf; src.loop = true;
+        const f = ctx.createBiquadFilter();
+        f.type = type; f.frequency.value = freq; f.Q.value = q;
+        const g = ctx.createGain();
+        g.gain.value = 0;
+        src.connect(f); f.connect(g); g.connect(master);
+        src.start();
+        return { f, g };
+      };
+      const hiss = mk("bandpass", 1400, 0.8);
+      const wind = mk("lowpass", 320, 0.6);
+      st.ctx = ctx; st.master = master;
+      st.hissGain = hiss.g; st.hissFilter = hiss.f;
+      st.windGain = wind.g; st.windFilter = wind.f;
+    } catch (e) { st.failed = true; }
+  }
+  function applyMaster(immediate) {
+    if (!st.ctx) return;
+    try {
+      const target = A.masterTarget(st.unlocked, !!settings.mute);
+      const g = st.master.gain;
+      const now = st.ctx.currentTime;
+      g.cancelScheduledValues(now);
+      if (immediate || target === 0) g.setValueAtTime(target, now);
+      else g.setTargetAtTime(target, now, 0.25);
+    } catch (e) {}
+  }
+  function unlock(e) {
+    if (st.unlocked) return;
+    if (e && e.isTrusted === false) return;
+    st.unlocked = true;
+    build();
+    if (st.ctx && st.ctx.state === "suspended" && st.ctx.resume) { try { const r = st.ctx.resume(); if (r && r.catch) r.catch(() => {}); } catch (err) {} }
+    applyMaster(false);
+  }
+  ["pointerdown", "touchend", "keydown", "mousedown"].forEach((t) => addEventListener(t, unlock, { capture: true, passive: true }));
+
+  function setMuted() { applyMaster(true); }
+
+  function update(speedNow, pausedNow, aliveNow, airborneNow, biomeName, stormNow) {
+    if (!st.ctx || !A) return;
+    try {
+      if (st.ctx.state !== "running") return;
+      state.unlocked = st.unlocked; state.muted = !!settings.mute; state.paused = pausedNow; state.alive = aliveNow;
+      state.airborne = airborneNow; state.speed = speedNow; state.biome = biomeName; state.storm = stormNow;
+      A.hissParams(state, hissOut);
+      A.windParams(state, windOut);
+      const now = st.ctx.currentTime;
+      st.hissGain.gain.setTargetAtTime(hissOut.gain, now, hissOut.gain === 0 ? 0.05 : 0.2);
+      st.hissFilter.frequency.setTargetAtTime(hissOut.freq, now, 0.2);
+      st.windGain.gain.setTargetAtTime(windOut.gain, now, windOut.gain === 0 ? 0.08 : 0.6);
+      st.windFilter.frequency.setTargetAtTime(windOut.freq, now, 0.6);
+    } catch (e) {}
+  }
+
+  function stinger(kind, chain, level) {
+    st.stingers++;
+    st.lastStinger = kind + " c" + chain + " l" + level;
+    if (!st.ctx || !A || !st.unlocked || settings.mute) return;
+    try {
+      if (st.ctx.state !== "running") return;
+      A.stingerSpec(kind, chain, level, spec);
+      const now = st.ctx.currentTime;
+      for (let i = 0; i < 3; i++) {
+        const f = spec.freqs[i];
+        if (!(f > 0)) continue;
+        const t0 = now + i * 0.06;
+        const o = st.ctx.createOscillator();
+        o.type = spec.type;
+        o.frequency.setValueAtTime(f, t0);
+        const g = st.ctx.createGain();
+        const peak = spec.gain / (i + 1.4);
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.exponentialRampToValueAtTime(peak, t0 + 0.012);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + spec.dur);
+        o.connect(g); g.connect(st.master);
+        o.start(t0);
+        o.stop(t0 + spec.dur + 0.02);
+      }
+    } catch (e) {}
+  }
+
+  function debug() {
+    return {
+      unlocked: st.unlocked, built: !!st.ctx, failed: st.failed, ctxState: st.ctx ? st.ctx.state : "none",
+      master: st.master ? st.master.gain.value : 0, mute: !!settings.mute,
+      hiss: st.hissGain ? st.hissGain.gain.value : 0, wind: st.windGain ? st.windGain.gain.value : 0,
+      hissFreq: st.hissFilter ? st.hissFilter.frequency.value : 0,
+      stingers: st.stingers, lastStinger: st.lastStinger
+    };
+  }
+  return { unlock, setMuted, update, stinger, debug };
+})();
 function renderTitle() {
   document.getElementById("title-best").textContent = String(Math.floor(prog.best));
   document.getElementById("title-rank").textContent = MushProgress.rankName(prog.rank);
@@ -1207,6 +2085,7 @@ document.getElementById("resume").onclick = resumeGame;
 document.getElementById("shake-toggle").onclick = () => { settings.shake = !settings.shake; saveSettings(); paintToggles(); };
 document.getElementById("mute-toggle").onclick = toggleMute;
 document.getElementById("mute-toggle2").onclick = toggleMute;
+document.getElementById("mutebtn").onclick = onMuteBtn;
 document.getElementById("reset-progress").onclick = resetProgress;
 document.addEventListener("visibilitychange", () => { if (document.hidden) pauseGame(); });
 addEventListener("blur", pauseGame);
@@ -1214,6 +2093,7 @@ addEventListener("blur", pauseGame);
 function fail(reason) {
   if (!alive) return;
   alive = false;
+  rhythmReset();
   pin = lastPlantedMile;
   failMile = mile;
   const campName = MushOrders.campNameAt(pin);
@@ -1266,6 +2146,7 @@ function callBack() {
   jumping = 0;
   sliding = 0;
   alive = true;
+  rhythmReset();
   runStats.streak = 0;
   warmUp();
   spawnIn = Math.max(MushEconomy.CONTINUE_GRACE, MushEconomy.WARMUP);
@@ -1296,6 +2177,7 @@ function resetRun() {
   speed = 13;
   alive = true;
   won = false;
+  rhythmReset();
   dogObjs.forEach((d, i) => {
     d.sat = false;
     d.hunger = 0.15;
@@ -1358,6 +2240,7 @@ function throwBiscuit() {
   notices(MushProgress.onFeed(prog, wasHungry));
   if (fed2) notices(MushProgress.onFeed(prog, true));
   sfx("crunch");
+  if (air && rhythm) { const lv0 = rhythm.level; rhythm.onAirCatch(); procAudio.stinger("air", rhythm.count, rhythm.level); if (rhythm.level > lv0) procAudio.stinger("tier", rhythm.count, rhythm.level); }
   renderDogs();
 }
 function wrongSlot(i) {
@@ -1403,6 +2286,7 @@ function spawn() {
   slot.mesh.visible = true;
   slot.live = true;
   slot.judged = false;
+  slot._nearMissed = false;
   spawnLog.push({ run: runId, t: runClock, kind: "obstacle" });
   if (spawnLog.length > 400) spawnLog.shift();
 }
@@ -1471,6 +2355,7 @@ let hudScoreText = "", hudStreakText = "";
 function tick(now) {
   if (paused) {
     last = now;
+    procAudio.update(speed, true, alive, false, "", false);
     renderer.render(scene, camera);
     requestAnimationFrame(tick);
     return;
@@ -1592,6 +2477,7 @@ function tick(now) {
         o.mesh.visible = false;
         heat -= 0.22;
         MushProgress.onHit(runStats);
+        rhythmReset();
         hitFx();
         toast(o.kind === "branch" ? "Branch. Slide." : "The wave missed.");
         if (heat <= 0) fail("Cold stopped the sled.");
@@ -1606,6 +2492,13 @@ function tick(now) {
           if (short && jumping < 0.34) toast("Pip landed in the basket");
         }
       }
+    }
+    // Near miss: judged once, when the obstacle has passed the sled (z >= 0.7),
+    // if it was never judged as a hit/clear and sits in an adjacent lane.
+    if (rhythm && alive && !o._nearMissed && o.mesh.position.z >= 0.7) {
+      o._nearMissed = true;
+      const obsLane = Math.round(o.lane / 1.7);
+      if (!o.judged && Math.abs(obsLane - lane) === 1) { const lv0 = rhythm.level; rhythm.onNearMiss(); procAudio.stinger("near", rhythm.count, rhythm.level); if (rhythm.level > lv0) procAudio.stinger("tier", rhythm.count, rhythm.level); }
     }
     if (o.mesh.position.z > 6) {
       o.live = false;
@@ -1628,7 +2521,7 @@ function tick(now) {
   }
   if (storyT > 0) {
     storyT -= dt;
-    if (storyT <= 0) { storyT = 0; storyEl.classList.remove("show"); storyEl.textContent = ""; }
+    if (storyT <= 0) { storyT = 0; storyEl.classList.remove("show"); storyEl.textContent = ""; layoutToasts(); }
   }
   trees.forEach((t) => {
     t.position.z += dt * speed;
@@ -1664,6 +2557,26 @@ function tick(now) {
   }
   const flash = shake > 0 ? (shake / MushEconomy.SHAKE * 0.28).toFixed(2) : "0";
   if (flash !== flashShown) { flashShown = flash; flashEl.style.opacity = flash; }
+  if (rhythm) {
+    rhythm.step(dt);
+    const burst = rhythm.takeBursts();
+    if (burst > 0) sprayBurst(burst);
+    sprayStep(dt, rhythm.level);
+    // FOV kick is motion juice: off when the shake setting is off.
+    const boost = rhythm.fovBoost(!!settings.shake && alive);
+    const targetFov = window.MushRhythmFx ? window.MushRhythmFx.fovTarget(BASE_FOV, boost) : BASE_FOV + boost;
+    let nextFov = camera.fov + (targetFov - camera.fov) * Math.min(1, dt * 9);
+    if (Math.abs(targetFov - nextFov) < 0.03) nextFov = targetFov;
+    if (Math.abs(nextFov - camera.fov) > 0.02) {
+      camera.fov = nextFov;
+      if (typeof camera.updateProjectionMatrix === "function") camera.updateProjectionMatrix();
+    }
+    paintRhythm();
+  }
+  trailStep(dt, !!settings.shake);
+  snowSpriteEnsure();
+  trailMarkersStep(dt, rhythm ? rhythm.level : 0, !!settings.shake);
+  procAudio.update(speed, paused || onTitle, alive, jumping > 0, biomeAt(mile).name, stormAt(mile));
   camera.position.x += (laneX * 0.35 - camera.position.x) * 0.08;
   camera.position.y = 3.4 + sy;
   camera.lookAt(laneX + sx, 0.8, -6);
@@ -1672,6 +2585,7 @@ function tick(now) {
 }
 
 addEventListener("resize", () => {
+  placeStoryBelowHud();
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
@@ -1697,8 +2611,10 @@ if (noGL) {
   document.getElementById("hud").style.display = "none";
   document.getElementById("controls").style.display = "none";
   document.getElementById("pausebtn").style.display = "none";
+  document.getElementById("mutebtn").style.display = "none";
   document.getElementById("nogl").classList.add("show");
 }
+paintToggles(); // Wave 10: HUD Sound button reflects persisted mute at boot
 storyBeat("Yard", 0);
 deviceId();
 requestAnimationFrame(tick);

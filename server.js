@@ -38,6 +38,13 @@ function withModels(buf) {
 
 const server = http.createServer((req, res) => {
   const pathname = (req.url || "/").split("?")[0];
+  // Browsers ask for /favicon.ico on their own; the game ships no icon, so
+  // answer "no content" instead of a 404 that shows up as a console error.
+  if (pathname === "/favicon.ico" && !fs.existsSync(path.join(root, "favicon.ico"))) {
+    res.writeHead(204);
+    res.end();
+    return;
+  }
   if (pathname === "/config.js") {
     res.writeHead(200, {
       "content-type": "text/javascript; charset=utf-8",

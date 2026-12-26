@@ -3,7 +3,7 @@
   "private": true,
   "scripts": {
     "start": "node server.js",
-    "test": "node test/orders.test.js && node test/progress.test.js",
+    "test": "node test/orders.test.js && node test/progress.test.js && node test/build-models.test.js && node test/rhythm.test.js && node test/trail.test.js && node test/audio.test.js && node test/rhythm-fx.test.mjs && node test/trail-markers.test.mjs",
     "gates": "node tools/gates/run.mjs"
   }
 }

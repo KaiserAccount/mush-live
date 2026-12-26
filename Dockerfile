@@ -7,8 +7,9 @@
 FROM node:20-alpine AS models
 WORKDIR /build/tools
 COPY tools/package.json tools/build-models.mjs tools/fetch-sfx.mjs ./
+COPY tools/prebuilt-models ./prebuilt-models
 RUN npm install --no-audit --no-fund
-RUN node build-models.mjs /build/out
+RUN node build-models.mjs /build/out --strict
 # Sound effects (ElevenLabs via fal). Skips any that fail; the game stays quiet.
 RUN node fetch-sfx.mjs /build/out
 

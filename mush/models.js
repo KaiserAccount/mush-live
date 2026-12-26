@@ -210,7 +210,12 @@ const MushModels = {
       if (!s.alive || dog.basket > 0) name = "Idle";
       else if (dog.hunger > 0.72) name = "Walk";
       play(rig, name);
-      if (rig.actions.Gallop) rig.actions.Gallop.timeScale = 0.8 + s.speed / 40;
+      if (rig.actions.Gallop) {
+        // Trail Rhythm: a little more gallop energy while a chain is running.
+        const rl = window.__mush && typeof window.__mush.rhythmLevel === "function" ? window.__mush.rhythmLevel() : 0;
+        const energy = rl > 0 ? 1 + rl * 0.08 : 1;
+        rig.actions.Gallop.timeScale = (0.8 + s.speed / 40) * energy;
+      }
     });
     if (musherRig) play(musherRig, s.jumping > 0 && musherRig.actions.jump ? "jump" : (musherRig.actions.idle ? "idle" : "static"));
     const lit = s.biome === "Night Lamp" || s.biome === "Village";

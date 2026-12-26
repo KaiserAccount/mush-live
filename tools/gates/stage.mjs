@@ -7,6 +7,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
+import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
@@ -52,6 +53,15 @@ export function stage(repoRoot) {
   const mush = path.join(out, "mush");
   if (!fs.existsSync(path.join(mush, "three.min.js"))) fs.writeFileSync(path.join(mush, "three.min.js"), threeMin());
   if (!fs.existsSync(path.join(mush, "vendor", "three", "three-shim.js"))) vendorThree(path.join(mush, "vendor", "three"));
+  // Sound files are fetched at Docker build (tools/fetch-sfx.mjs), not committed.
+  // If the checkout has none, fetch them here (sha256-pinned) so a real browser
+  // does not log 404s for sfx/*.mp3. Set MUSH_GATES_NO_SFX=1 to skip.
+  const sfxDir = path.join(mush, "sfx");
+  const haveSfx = fs.existsSync(sfxDir) && fs.readdirSync(sfxDir).some((f) => f.endsWith(".mp3"));
+  const fetchSfx = path.join(repoRoot, "tools", "fetch-sfx.mjs");
+  if (!haveSfx && fs.existsSync(fetchSfx) && process.env.MUSH_GATES_NO_SFX !== "1") {
+    spawnSync(process.execPath, [fetchSfx, mush], { stdio: "ignore", timeout: 60000 });
+  }
   const modelsDir = path.join(mush, "assets", "models");
   const models = fs.existsSync(modelsDir) ? fs.readdirSync(modelsDir).filter((f) => f.endsWith(".glb")) : [];
   return { root: out, mush, models };

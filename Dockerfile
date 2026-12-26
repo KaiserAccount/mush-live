@@ -9,6 +9,7 @@ WORKDIR /build/tools
 COPY tools/package.json tools/build-models.mjs tools/fetch-sfx.mjs ./
 COPY tools/prebuilt-models ./prebuilt-models
 RUN npm install --no-audit --no-fund
+RUN test ! -f prebuilt-models/musher.glb.b64 || base64 -d prebuilt-models/musher.glb.b64 > prebuilt-models/musher.glb
 RUN node build-models.mjs /build/out --strict
 # Sound effects (ElevenLabs via fal). Skips any that fail; the game stays quiet.
 RUN node fetch-sfx.mjs /build/out
